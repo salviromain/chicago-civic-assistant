@@ -4,6 +4,47 @@ One entry per commit, newest first. Each entry says what changed, why, how to ch
 
 ---
 
+## Page redesign: a cleaner, quieter look
+
+**Goal:** a calmer, more polished page in the style of Linear and Vercel: off-white background (#FAFAFA), white cards (#FFFFFF) with 1px borders (#E5E7EB) and no drop shadows, the Inter font, one accent color (#111827) used only for the Ask button, 24px padding inside cards.
+
+### What changed on the page
+
+- **Top bar** with the name, a small Chicago-star mark, and links to the API docs and GitHub. The title is now "Ask about Chicago", with three small "facts" pills (what's covered, the dates).
+- **Type:** Inter, headings in weight 600 with **tight letter-spacing** (-0.025em: the letters sit slightly closer, which large text needs to look right). Times, counts and source numbers use **tabular numbers** (every digit the same width, so "1.6 s" and "12.4 s" line up and the ticking timer doesn't jiggle).
+- **Hierarchy:** small grey labels ("Answer", "Sources"), the answer in 16px, the meta (route, seconds, model calls) at the top right of the answer card. Sources are numbered squares; the source a citation points to is filled in when you click its marker.
+- **Citation markers** are small numbered tags attached to the word before them.
+- **Waiting:** a placeholder **skeleton** card (grey bars where the answer will go) besides the ticking timer. It stops pulsing for people who ask for reduced motion.
+- **Dark mode** keeps the same structure with a near-black background; the accent becomes near-white.
+- On phones, the passages use the card's full width.
+
+### The font is served by this service
+
+Inter comes from Google Fonts' Latin subset (48 KB, variable weight 400 to 700, with tabular numbers), saved in `app/static/fonts/` with its license (SIL Open Font License, which allows redistributing it). The page doesn't load it from Google: its **Content Security Policy** (the header telling the browser what the page may load) allows only this service, and loading it from Google would tell Google about every visitor. The policy gains `font-src 'self'`; `GET /fonts/inter-latin.woff2` serves it, cached for a week.
+
+### What changed
+
+| File | Change |
+| --- | --- |
+| `app/static/index.html` | New styles and layout; answer card header, numbered sources, skeleton; markers show the number only |
+| `app/static/fonts/inter-latin.woff2`, `Inter-LICENSE.txt` | The font and its license |
+| `app/main.py` | `GET /fonts/inter-latin.woff2`; `font-src 'self'` in the page's policy |
+| `tests/test_api.py` | The font is served, and the policy allows it |
+
+### Check it yourself
+
+```bash
+.venv/bin/uvicorn app.main:app --port 8000   # open http://localhost:8000, try light and dark mode, and a narrow window
+.venv/bin/pytest -q tests/test_api.py
+```
+
+### Concepts
+
+- **Design tokens:** the colors are named variables (`--border`, `--muted`, `--accent`) set once at the top; dark mode only redefines them. Changing the look means changing a few values, not every rule.
+- **Variable font:** one file holds every weight from 400 to 700, instead of one file per weight.
+
+---
+
 ## Citations: one passage per claim
 
 **Goal:** when the answer cites one source for two claims, show the passage behind each. Before, the claims were joined into one focus and only the best-matching passage was shown, so one claim's evidence could be missing. Example (5-12-050, landlord's right of access): the answer said "two days' notice before entering [1]" and "notify the tenant within two days after an emergency entry [1]", and the excerpt showed only the second rule.

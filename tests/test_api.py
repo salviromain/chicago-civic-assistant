@@ -204,6 +204,13 @@ def test_the_page_is_served_with_a_strict_content_policy():
     assert "innerHTML" not in r.text
 
 
+def test_the_font_is_served_from_here():
+    r = client.get("/fonts/inter-latin.woff2")
+    assert r.status_code == 200 and r.headers["content-type"] == "font/woff2"
+    assert r.content[:4] == b"wOF2"
+    assert "font-src 'self'" in client.get("/").headers["Content-Security-Policy"]
+
+
 def test_oversized_bodies_are_refused_before_reading(pipeline):
     r = client.post("/query", content=b'{"question": "' + b"x" * 20_000 + b'"}',
                     headers={**KEY, "Content-Type": "application/json"})

@@ -1,6 +1,7 @@
 """FastAPI entry point: run with `uvicorn app.main:app --reload`.
 
     GET  /         a web page to ask questions (app/static/index.html)
+    GET  /fonts/inter-latin.woff2   the page's font
     GET  /health   is the service up, and does the database answer?
     POST /query    {"question": "..."} -> cited answer (X-API-Key header required)
 
@@ -24,7 +25,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import ValidationError
 
 from app import __version__, logs
@@ -169,6 +170,7 @@ PAGE = Path(__file__).parent / "static" / "index.html"
 # the browser refuses anything else (scripts or frames from other sites)
 PAGE_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                               "font-src 'self'; "
                                "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -178,6 +180,17 @@ PAGE_HEADERS = {
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def page() -> HTMLResponse:
     return HTMLResponse(PAGE.read_text(), headers=PAGE_HEADERS)
+
+
+FONT = Path(__file__).parent / "static" / "fonts" / "inter-latin.woff2"
+
+
+@app.get("/fonts/inter-latin.woff2", include_in_schema=False)
+def font() -> FileResponse:
+    """The page's font (Inter, SIL Open Font License; app/static/fonts/Inter-LICENSE.txt),
+    served from here so the page loads nothing from other sites."""
+    return FileResponse(FONT, media_type="font/woff2",
+                        headers={"Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/health", response_model=HealthResponse)

@@ -5,91 +5,210 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chicago Civic Data Assistant</title>
 <meta name="description" content="Ask about Chicago 311 requests, building violations and permits, the Municipal Code, and the proposed 2027 budget. Every answer cites its sources.">
+<meta name="color-scheme" content="light dark">
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  /* Inter, served by this service (the page loads nothing from other sites). SIL OFL 1.1 */
+  @font-face {
+    font-family: "Inter"; font-style: normal; font-weight: 400 700; font-display: swap;
+    src: url(/fonts/inter-latin.woff2) format("woff2");
+  }
   :root {
-    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #5f5f5a; --line: #e2e1dc;
-    --accent: #1f5fae; --accent-text: #ffffff; --chip: #eef2f8; --warn-bg: #fff6e0; --warn: #7a5300;
-    --err-bg: #fdecec; --err: #9b1c1c; --code-bg: #f1f0ec; --focus: #1f5fae; --mark: #fde68a;
+    --bg: #fafafa; --card: #ffffff; --border: #e5e7eb; --border-strong: #d1d5db;
+    --text: #111827; --text-2: #374151; --muted: #6b7280; --subtle: #f3f4f6;
+    --accent: #111827; --accent-hover: #1f2937; --accent-text: #ffffff;
+    --ring: rgba(17, 24, 39, .08); --mark: #fef3c7;
+    --warn-bg: #fffbeb; --warn-border: #fde68a; --warn: #92400e;
+    --err-bg: #fef2f2; --err-border: #fecaca; --err: #991b1b;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #141413; --panel: #1d1d1b; --text: #ecebe6; --muted: #a5a49d; --line: #34332f;
-      --accent: #7fb0f0; --accent-text: #0d1726; --chip: #23303f; --warn-bg: #3a2f12; --warn: #f2d38a;
-      --err-bg: #3b1a1a; --err: #f3b1b1; --code-bg: #262522; --focus: #7fb0f0; --mark: #5c4a12;
+      --bg: #0a0a0a; --card: #111111; --border: #262626; --border-strong: #3a3a3a;
+      --text: #ededed; --text-2: #d4d4d4; --muted: #a1a1a1; --subtle: #1a1a1a;
+      --accent: #ededed; --accent-hover: #ffffff; --accent-text: #0a0a0a;
+      --ring: rgba(237, 237, 237, .12); --mark: rgba(250, 204, 21, .22);
+      --warn-bg: #1f1806; --warn-border: #4d3a0a; --warn: #fcd34d;
+      --err-bg: #200b0b; --err-border: #4c1515; --err: #fca5a5;
     }
   }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
   body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
-  h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 6px; }
-  .lede { color: var(--muted); margin: 0 0 24px; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
-  label { display: block; font-weight: 600; margin-bottom: 6px; }
-  textarea, input { width: 100%; font: inherit; color: var(--text); background: var(--bg);
-                    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-  textarea { min-height: 84px; resize: vertical; }
-  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  a { color: var(--accent); }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
-  button.ask { background: var(--accent); color: var(--accent-text); border: 0; border-radius: 8px;
-               padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; }
-  button.ask:disabled { opacity: .6; cursor: wait; }
-  .hint { color: var(--muted); font-size: .9rem; }
-  button.cancel { background: none; color: var(--text); border: 1px solid var(--line); border-radius: 8px;
-                  padding: 9px 14px; font: inherit; cursor: pointer; }
-  .examples { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
-  .examples-title { color: var(--muted); font-size: .9rem; margin: 0 0 8px; }
-  .group { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; margin: 0 0 8px; }
-  .group-name { color: var(--muted); font-size: .8rem; font-weight: 600; text-transform: uppercase;
-                letter-spacing: .04em; width: 92px; flex: none; }
-  .examples button { background: var(--chip); color: var(--text); border: 1px solid var(--line);
-                     border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .9rem; cursor: pointer;
-                     text-align: left; }
-  .examples button:hover { border-color: var(--accent); }
-  @media (max-width: 520px) { .group-name { width: 100%; } }
-  details.key { margin-top: 14px; }
-  details.key summary { cursor: pointer; color: var(--muted); font-size: .95rem; }
-  details.key .row { margin-top: 8px; }
-  #result { margin-top: 20px; }
-  .answer { font-size: 1.05rem; white-space: pre-wrap; margin: 0; }
-  /* Raised without vertical-align: super, which pushes its line down and spaces lines unevenly */
-  .answer a { color: var(--accent); text-decoration: none; font-weight: 600; font-size: .75em;
-              position: relative; top: -.45em; line-height: 0; }
-  .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: .85rem; margin-top: 12px; }
-  .badge { border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
-  .refused { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
-  .error { background: var(--err-bg); color: var(--err); border-radius: 8px; padding: 12px 14px; }
-  h2 { font-size: 1rem; margin: 22px 0 8px; }
-  ol.sources { margin: 0; padding-left: 22px; }
-  ol.sources li { margin-bottom: 12px; }
-  ol.sources li:target { background: var(--chip); border-radius: 6px; }
-  .src { font-weight: 600; overflow-wrap: anywhere; }
-  .src a { color: var(--accent); }
-  details.snip summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
-  blockquote { margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid var(--line);
-               background: var(--code-bg); border-radius: 0 8px 8px 0; white-space: pre-line;
-               font-size: .92rem; }
-  mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
-  pre { background: var(--code-bg); border-radius: 8px; padding: 10px 12px; margin: 6px 0 0;
-        white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
-  footer { color: var(--muted); font-size: .85rem; margin-top: 32px; }
-  footer p { margin: 0 0 8px; }
-  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line);
-             border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite;
-             vertical-align: -2px; margin-right: 6px; }
+         font: 15px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         font-feature-settings: "calt"; -webkit-font-smoothing: antialiased; }
+  .num, .meta, #status, .src-num { font-variant-numeric: tabular-nums; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong);
+      text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-color: currentColor; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  /* Top bar */
+  .topbar { border-bottom: 1px solid var(--border); background: var(--card); }
+  .topbar-in { max-width: 720px; margin: 0 auto; padding: 0 16px; height: 56px;
+               display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px;
+           letter-spacing: -.01em; }
+  .logo { width: 24px; height: 24px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; }
+  .logo svg { width: 16px; height: 16px; fill: #ef4444; }
+  .nav { display: flex; gap: 20px; font-size: 13px; }
+  .nav a { color: var(--muted); text-decoration: none; }
+  .nav a:hover { color: var(--text); }
+
+  main { max-width: 720px; margin: 0 auto; padding: 48px 16px 64px; }
+  h1 { font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -.025em; margin: 0 0 10px; }
+  .lede { color: var(--muted); font-size: 15px; margin: 0 0 16px; max-width: 60ch; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 32px; padding: 0; list-style: none; }
+  .facts li { font-size: 12px; color: var(--text-2); border: 1px solid var(--border); background: var(--card);
+              border-radius: 999px; padding: 2px 10px; font-variant-numeric: tabular-nums; }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+  .eyebrow { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: .02em; margin: 0; }
+
+  /* Question */
+  label { display: block; font-size: 13px; font-weight: 500; color: var(--text-2); margin-bottom: 8px; }
+  textarea, input { width: 100%; font: inherit; font-size: 15px; color: var(--text); background: var(--card);
+                    border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+                    transition: border-color .15s, box-shadow .15s; }
+  textarea { min-height: 88px; resize: vertical; line-height: 1.5; }
+  textarea::placeholder, input::placeholder { color: #9ca3af; }
+  textarea:focus, input:focus { outline: none; border-color: var(--border-strong); box-shadow: 0 0 0 3px var(--ring); }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  button { font: inherit; cursor: pointer; }
+  button.ask { height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--accent);
+               background: var(--accent); color: var(--accent-text); font-size: 14px; font-weight: 500;
+               transition: background .15s; }
+  button.ask:hover { background: var(--accent-hover); }
+  button.ask:disabled { opacity: .5; cursor: wait; }
+  button.cancel { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
+                  background: var(--card); color: var(--text); font-size: 14px; font-weight: 500; }
+  button.cancel:hover { background: var(--subtle); }
+  .hint { color: var(--muted); font-size: 13px; }
+  kbd { font: 500 11px/1 var(--mono); color: var(--text-2); border: 1px solid var(--border);
+        border-bottom-width: 2px; border-radius: 4px; padding: 2px 5px; background: var(--card); }
+
+  /* Examples */
+  .examples { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+  .examples .eyebrow { margin-bottom: 12px; }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+  .group-name { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase;
+                letter-spacing: .06em; width: 84px; flex: none; }
+  .examples button { height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border);
+                     background: var(--card); color: var(--text-2); font-size: 13px; text-align: left;
+                     transition: background .15s, border-color .15s; }
+  .examples button:hover { background: var(--subtle); border-color: var(--border-strong); color: var(--text); }
+  @media (max-width: 520px) {
+    .group-name { width: 100%; }
+    .examples button { height: auto; min-height: 28px; padding: 4px 10px; }
+  }
+
+  /* API key */
+  details.key { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+  details.key summary { cursor: pointer; list-style: none; font-size: 13px; color: var(--muted);
+                        display: flex; align-items: center; gap: 6px; }
+  details.key summary::-webkit-details-marker { display: none; }
+  details.key summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor;
+                                border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
+                                transition: transform .15s; margin-right: 2px; }
+  details.key[open] summary::before { transform: rotate(45deg); }
+  details.key summary:hover { color: var(--text); }
+  details.key .row { margin-top: 12px; }
+  details.key .hint { margin: 8px 0 0; }
+
+  /* Answer */
+  #result { margin-top: 16px; }
+  #result:empty { display: none; }
+  .answer-head { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+                 flex-wrap: wrap; margin-bottom: 12px; }
+  .answer { font-size: 16px; line-height: 1.7; white-space: pre-wrap; margin: 0; color: var(--text); }
+  /* Citation markers: raised without vertical-align: super, which spaces lines unevenly */
+  .answer a { display: inline-block; position: relative; top: -.35em; margin-left: 3px; min-width: 16px; padding: 0 4px; text-align: center;
+              font-size: 11px; line-height: 16px; font-weight: 600; color: var(--text-2);
+              border: 1px solid var(--border); border-radius: 4px; text-decoration: none;
+              font-variant-numeric: tabular-nums; background: var(--subtle); }
+  .answer a:hover { border-color: var(--border-strong); color: var(--text); }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: 12px; }
+  .badge { color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-weight: 500; }
+  .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--border-strong); }
+  .refused { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn);
+             border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; font-size: 14px; }
+  .error { background: var(--err-bg); border: 1px solid var(--err-border); color: var(--err);
+           border-radius: 12px; padding: 16px 20px; font-size: 14px; }
+
+  /* Sources */
+  .sources-head { display: flex; align-items: center; gap: 8px; margin: 24px 0 0; padding-top: 20px;
+                  border-top: 1px solid var(--border); }
+  .sources-head h2 { font-size: 13px; font-weight: 600; margin: 0; letter-spacing: -.005em; }
+  .count { font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px;
+           padding: 0 7px; font-variant-numeric: tabular-nums; }
+  ol.sources { margin: 12px 0 0; padding: 0; list-style: none; }
+  ol.sources li { display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 12px 0;
+                  border-top: 1px solid var(--border); scroll-margin-top: 16px; }
+  ol.sources li:first-child { border-top: 0; padding-top: 4px; }
+  ol.sources li:target .src-num { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .src-num { width: 24px; height: 24px; display: grid; place-items: center; font-size: 12px; font-weight: 600;
+             color: var(--text-2); border: 1px solid var(--border); border-radius: 6px; background: var(--subtle);
+             transition: background .2s, color .2s; }
+  .src { font-size: 14px; font-weight: 500; line-height: 24px; overflow-wrap: anywhere; min-width: 0; }
+  details.snip { grid-column: 2; margin-top: -6px; min-width: 0; }
+  @media (max-width: 520px) { details.snip { grid-column: 1 / -1; margin-top: 0; } }
+  details.snip summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+  details.snip summary:hover { color: var(--text); }
+  blockquote { margin: 8px 0 0; padding: 10px 14px; border-left: 2px solid var(--border-strong);
+               background: var(--bg); border-radius: 0 6px 6px 0; white-space: pre-line;
+               font-size: 14px; line-height: 1.65; color: var(--text-2); }
+  mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+  pre { font: 12.5px/1.6 var(--mono); background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+        padding: 12px 14px; margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
+
+  .req { margin: 20px 0 0; font: 11px/1 var(--mono); color: var(--muted); }
+  #result > p.hint { padding: 0 4px; }
+
+  /* Waiting */
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 1.5px solid var(--border);
+             border-top-color: var(--text); border-radius: 50%; animation: spin .7s linear infinite;
+             vertical-align: -1px; margin-right: 8px; }
+  .skeleton .bar { height: 10px; border-radius: 4px; background: var(--subtle); margin: 0 0 12px;
+                   animation: pulse 1.4s ease-in-out infinite; }
+  .skeleton .bar:last-child { margin: 0; }
+  .skeleton .bar:nth-child(1) { width: 92%; } .skeleton .bar:nth-child(2) { width: 78%; }
+  .skeleton .bar:nth-child(3) { width: 54%; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  @keyframes pulse { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .spinner, .skeleton .bar { animation: none; } }
+
+  footer { max-width: 688px; margin: 0 auto; padding: 24px 0 48px; border-top: 1px solid var(--border);
+           color: var(--muted); font-size: 12px; line-height: 1.6; }
+  footer p { margin: 0 0 8px; }
+  @media (max-width: 720px) { footer { margin: 0 16px; } }
+  footer a { color: var(--text-2); }
 </style>
 </head>
 <body>
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2L14.3 8.02L20.66 7L16.6 12L20.66 17L14.3 15.98L12 22L9.7 15.98L3.34 17L7.4 12L3.34 7L9.7 8.02Z"/></svg></span>
+      Civic Data Assistant
+    </div>
+    <nav class="nav" aria-label="Links">
+      <a href="/docs">API</a>
+      <a href="https://github.com/salviromain/chicago-civic-assistant" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </div>
+</header>
 <main>
-  <h1>Chicago Civic Data Assistant</h1>
-  <p class="lede">Ask about 311 service requests, building violations and permits (2025 to November 2026),
-    the Municipal Code's heat and landlord-tenant chapters, and the proposed 2027 budget.
-    Every answer cites its sources, and it says so when the data can't answer.</p>
+  <h1>Ask about Chicago</h1>
+  <p class="lede">311 service requests, building violations and permits, the Municipal Code's heat and
+    landlord-tenant chapters, and the proposed 2027 budget. Every answer cites its sources,
+    and it says so when the data can't answer.</p>
+  <ul class="facts" aria-label="What it covers">
+    <li>311 · violations · permits</li>
+    <li>Jan 2025 – Nov 2026</li>
+    <li>Municipal Code + 2027 budget</li>
+  </ul>
 
-  <form class="panel" id="form">
+  <form class="card" id="form">
     <label for="q">Your question</label>
     <textarea id="q" maxlength="1000" required aria-describedby="enter-hint"
       placeholder="How many pothole complaints were made in ward 25 in 2026?"></textarea>
@@ -97,10 +216,10 @@
       <button class="ask" id="ask" type="submit">Ask</button>
       <button class="cancel" id="cancel" type="button" hidden>Cancel</button>
       <span class="hint" id="status" role="status" aria-live="polite"></span>
-      <span class="hint" id="enter-hint">Enter to ask, Shift+Enter for a new line</span>
+      <span class="hint" id="enter-hint"><kbd>Enter</kbd> to ask · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>
     </div>
     <div class="examples">
-      <p class="examples-title">Or try one (click to ask):</p>
+      <p class="eyebrow">Or try one</p>
       <div class="group"><span class="group-name">City data</span>
         <button type="button" data-q="How many pothole complaints were made in ward 25 in 2026?">Pothole complaints in ward 25, 2026</button>
         <button type="button" data-q="Which address had the most heat violations recorded since 2025?">Address with the most heat violations</button></div>
@@ -122,15 +241,14 @@
   </form>
 
   <section id="result" aria-live="polite"></section>
-
-  <footer>
-    <p>Answers come from a language model reading the data and documents shown under each answer: check the sources.
-      The 2027 budget is proposed, not adopted. Not legal advice.</p>
-    <p>Questions are sent to Google's Gemini API (free tier), which may use them to improve its products. Don't include personal information.</p>
-    <p>Data: <a href="https://data.cityofchicago.org">Chicago Data Portal</a>, the Municipal Code of Chicago, the City's 2027 Budget Recommendations.
-      API: <a href="/docs">/docs</a>.</p>
-  </footer>
 </main>
+<footer>
+  <p>Answers come from a language model reading the data and documents shown under each answer: check the sources.
+    The 2027 budget is proposed, not adopted. Not legal advice.</p>
+  <p>Questions are sent to Google's Gemini API (free tier), which may use them to improve its products. Don't include personal information.</p>
+  <p>Data: <a href="https://data.cityofchicago.org">Chicago Data Portal</a>, the Municipal Code of Chicago, the City's 2027 Budget Recommendations.
+    API: <a href="/docs">/docs</a>.</p>
+</footer>
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -179,9 +297,10 @@
     const p = el("p", { class: "answer" });
     let last = 0;
     for (const m of text.matchAll(/\[(\d+)\]/g)) {
-      p.append(text.slice(last, m.index));
       const n = Number(m[1]);
-      p.append(n >= 1 && n <= count ? el("a", { href: "#src-" + n, "aria-label": "source " + n }, "[" + n + "]") : m[0]);
+      const ok = n >= 1 && n <= count;
+      p.append(ok ? text.slice(last, m.index).replace(/[ \t]+$/, "") : text.slice(last, m.index));
+      p.append(ok ? el("a", { href: "#src-" + n, "aria-label": "source " + n }, String(n)) : m[0]);
       last = m.index + m[0].length;
     }
     p.append(text.slice(last));
@@ -206,26 +325,28 @@
 
   function showAnswer(d, requestId, seconds) {
     result.replaceChildren();
-    const box = el("div", { class: "panel" });
+    const box = el("div", { class: "card" });
+    const routes = { sql: "Data tables", docs: "Documents", both: "Data tables + documents" };
+    const meta = el("div", { class: "meta" },
+      el("span", { class: "badge" }, routes[d.route] || d.route),
+      el("span", {}, seconds.toFixed(1) + " s"));
+    if (d.usage) meta.append(el("span", { class: "dot", "aria-hidden": "true" }),
+                             el("span", {}, d.usage.llm_calls + (d.usage.llm_calls === 1 ? " model call" : " model calls")));
+    box.append(el("div", { class: "answer-head" }, el("p", { class: "eyebrow" }, "Answer"), meta));
     if (d.refused) box.append(el("div", { class: "refused" }, "The sources don't support an answer to this question."));
     box.append(answerText(d.answer, d.citations.length));
-    const routes = { sql: "data tables", docs: "documents", both: "data tables + documents" };
-    const meta = el("div", { class: "meta" },
-      el("span", { class: "badge" }, "Answered from " + (routes[d.route] || d.route)),
-      el("span", {}, seconds.toFixed(1) + " s"));
-    if (d.usage) meta.append(el("span", {}, d.usage.llm_calls + " model calls"));
-    if (requestId) meta.append(el("span", {}, "request " + requestId));
-    box.append(meta);
     if (d.citations.length) {
-      box.append(el("h2", {}, "Sources"));
+      box.append(el("div", { class: "sources-head" }, el("h2", {}, "Sources"),
+                    el("span", { class: "count" }, String(d.citations.length))));
       const ol = el("ol", { class: "sources" });
       d.citations.forEach((c, i) => {
         // Only web links become clickable (never javascript: or data: URLs)
         const safe = typeof c.url === "string" && /^https?:\/\//i.test(c.url);
         const name = safe ? el("a", { href: c.url, target: "_blank", rel: "noopener noreferrer" }, c.source) : c.source;
-        const li = el("li", { id: "src-" + (i + 1) }, el("div", { class: "src" }, name));
+        const li = el("li", { id: "src-" + (i + 1) },
+          el("span", { class: "src-num", "aria-hidden": "true" }, String(i + 1)), el("div", { class: "src" }, name));
         if (c.snippet) {
-          // SQL stays folded; a document excerpt is the evidence, so it's shown open
+          // SQL stays folded; a document excerpt is the evidence, so it's shown open.
           // One passage per claim citing the source (older responses: the snippet alone)
           const isSql = /^\s*(SELECT|WITH)\b/i.test(c.snippet);
           const passages = Array.isArray(c.passages) && c.passages.length
@@ -242,6 +363,7 @@
       });
       box.append(ol);
     }
+    if (requestId) box.append(el("p", { class: "req" }, "Request " + requestId));
     result.append(box);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     result.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
@@ -273,6 +395,8 @@
     // A ticking clock, so a slow answer (the free model tier can take 30 s) visibly isn't stuck
     const counter = el("span", {}, "0 s");
     status.replaceChildren(el("span", { class: "spinner", "aria-hidden": "true" }), "Looking it up… ", counter);
+    result.replaceChildren(el("div", { class: "card skeleton", "aria-hidden": "true" },
+      el("div", { class: "bar" }), el("div", { class: "bar" }), el("div", { class: "bar" })));
     running = { controller: new AbortController(),
                 timer: setInterval(() => { counter.textContent = Math.round((performance.now() - t0) / 1000) + " s"; }, 1000) };
     try {
