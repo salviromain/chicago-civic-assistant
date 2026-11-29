@@ -4,6 +4,30 @@ One entry per commit, newest first. Each entry says what changed, why, how to ch
 
 ---
 
+## Demo GIF and screenshot re-recorded with the redesigned page
+
+**Goal:** the README shows the page as it looks now (the Linear/Vercel-style redesign).
+
+Recorded the same way as the last two times, so the pictures are comparable: a local server on the real database with the paid key, the same question ("How many rat complaints were made in ward 1 in 2026, and what must a landlord do about rodents?"), and an empty reply cache (`LLM_CACHE_DIR`), so all 4 model calls were live. Same answer: 1,099 complaints (SQL on code `SGA`, duplicates excluded) and section 5-12-110, with the "protected against rodents" sentence highlighted. Time: **7.1 s** (last time 5.7 s, Day 14 4.2 s: Gemini's speed varies between calls; the page change doesn't affect it).
+
+The recording script waited for the answer card by its old class (`.panel`); the redesign renamed it `.card`, so it now waits for `#result .card` that isn't the loading skeleton.
+
+Also checked on the deployed revision (civic-api-00007-lw9): the page and the font load under the content policy (`font-src 'self'`), and a budget question is answered with its two pages cited ($914,383,396). Right after the deploy, `/health` reported the database unavailable for a few minutes: Neon suspends an idle database and takes a moment to wake.
+
+### What changed
+
+| File | Change |
+| --- | --- |
+| `docs/demo.gif` | 11 frames: typing, asking, the answer, the sources (373 KB) |
+| `docs/screenshot.png` | The answer with the SQL and the passage open |
+| `README.md` | The caption under the GIF: 7.1 s |
+
+### Check it yourself
+
+Open the repository page on GitHub: the new GIF plays at the top.
+
+---
+
 ## Page redesign: a cleaner, quieter look
 
 **Goal:** a calmer, more polished page in the style of Linear and Vercel: off-white background (#FAFAFA), white cards (#FFFFFF) with 1px borders (#E5E7EB) and no drop shadows, the Inter font, one accent color (#111827) used only for the Ask button, 24px padding inside cards.
