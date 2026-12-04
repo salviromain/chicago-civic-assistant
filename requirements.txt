@@ -9,4 +9,4 @@ psycopg[binary]==3.3.9
 pgvector==0.5.1
 numpy==2.5.5           # the query vector sent to pgvector
 google-genai==3.6.1
-sqlglot==30.35.0       # parses LLM-written SQL for the guardrails
+sqlglot==30.36.0       # parses LLM-written SQL for the guardrails
