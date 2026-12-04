@@ -2,7 +2,7 @@
 # Pinned to the versions tested, so a rebuild next month gets the same code.
 # Development (ingest, evals, tests): pip install -r requirements-dev.txt
 fastapi==0.165.0
-uvicorn[standard]==0.54.0
+uvicorn[standard]==0.55.0
 pydantic==2.14.4
 pydantic-settings==2.16.3
 psycopg[binary]==3.3.9
