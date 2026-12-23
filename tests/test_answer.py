@@ -161,3 +161,45 @@ def test_a_source_cited_for_two_claims_shows_a_passage_for_each():
     assert len(c.passages) == 2
     assert "no less than two days" in c.passages[0].text and "emergency" in c.passages[1].text
     assert c.snippet == "\n\n".join(p.text for p in c.passages)
+
+
+# The LangGraph graph (Day 15)
+
+def test_graph_runs_both_sources_at_the_same_time():
+    import threading
+    meet = threading.Barrier(2, timeout=5)  # each source waits for the other: fails if they run in turn
+
+    def query_tables(q, today, model=None):
+        meet.wait()
+        return COUNT
+
+    def search(q):
+        meet.wait()
+        return [HEAT]
+    d = RouteDecision(reasoning="r", route=Route.both, sql_question="How many?", docs_question="What rule?")
+    llm = fake_llm(d, AnswerDraft(answer="339 [T1]. 68°F [D1].", refused=False))
+    trace = run("q?", TODAY, generate=llm, query_tables=query_tables, search=search)
+    assert len(trace.response.citations) == 2 and len(llm.prompts) == 2  # one answer call, after both
+    assert set(trace.timings_ms) == {"route", "sources", "answer", "waited"}
+
+
+def test_graph_adds_up_the_sql_agents_tokens():
+    sql = COUNT.model_copy(update={"llm_calls": 2, "input_tokens": 100, "output_tokens": 30})
+    d = RouteDecision(reasoning="r", route=Route.sql)
+    trace, _, _ = go(d, AnswerDraft(answer="339 [T1]", refused=False), sql=sql)
+    assert (trace.llm_calls, trace.input_tokens, trace.output_tokens) == (4, 120, 40)
+    u = trace.response.usage
+    assert (u.llm_calls, u.input_tokens, u.output_tokens) == (4, 120, 40)
+
+
+def test_graph_lets_errors_through_unchanged():
+    """main.error_for maps errors by type (database down -> 503): the graph mustn't wrap them."""
+    import psycopg
+    import pytest
+
+    def query_tables(q, today, model=None):
+        raise psycopg.OperationalError("connection refused")
+    d = RouteDecision(reasoning="r", route=Route.sql)
+    llm = fake_llm(d, AnswerDraft(answer="x", refused=False))
+    with pytest.raises(psycopg.OperationalError):
+        run("q?", TODAY, generate=llm, query_tables=query_tables, search=lambda q: [])

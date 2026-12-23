@@ -4,14 +4,19 @@
     -> QueryResponse(answer="... 339 heat violations [1] ... at least 68°F ... [2]",
                      route="both", citations=[<table + SQL>, <14X-8-802.2.2>], refused=False)
 
-Steps:
-1. Router: sql, docs or both (both = two sub-questions).
-2. Sources, in parallel: the SQL agent (rows + notes) and/or hybrid search (5 chunks).
-3. Each source gets an id: T1 for the table result, D1..D5 for the chunks. Gemini
-   writes the answer from those sources only, citing ids inline ([T1], [D2]).
-4. Code, not the model, builds the citations: ids that don't exist are dropped, the
-   inline ids become [1], [2] in citation order, and an answer that cites nothing
-   it was given becomes a refusal.
+The steps are a LangGraph graph (GRAPH, built by build_graph):
+
+    router ─┬─ sql_agent ───┬─ write_answer ── check_citations
+            └─ search_docs ─┘
+
+1. router: sql, docs or both (both = two sub-questions).
+2. sql_agent and/or search_docs, in parallel: rows + notes, and/or 5 chunks.
+   (The SQL agent's own repair attempt stays inside app/sql_agent.query_tables.)
+3. write_answer: each source gets an id, T1 for the table result, D1..D5 for the
+   chunks. Gemini writes the answer from those sources only, citing ids inline ([T1], [D2]).
+4. check_citations: code, not the model, builds the citations. Ids that don't exist
+   are dropped, the inline ids become [1], [2] in citation order, and an answer that
+   cites nothing it was given becomes a refusal.
 
 run(question) returns a Trace with everything (route, SQL, chunk ids) for the evals;
 answer(question) returns just the API response.
@@ -21,11 +26,15 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import operator
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Annotated, TypedDict
 
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field
 
 from app.router import RouteDecision, route_question
@@ -225,6 +234,151 @@ def link_citations(text: str, available: dict[str, Citation]) -> tuple[str, list
 
 
 # ---------------------------------------------------------------------------
+# The graph (LangGraph)
+#
+# Each node is a function that reads the shared state and returns only the keys it
+# changes; LangGraph merges them in. Keys marked with a reducer (operator.add,
+# _merge) are combined instead of replaced, so token counts from every node add up.
+
+
+def _merge(a: dict, b: dict) -> dict:
+    return {**a, **b}
+
+
+@dataclass(frozen=True)
+class Deps:
+    """What the nodes call, given for each run (tests pass fakes)."""
+    generate: Callable
+    query_tables: Callable
+    search: Callable
+    model: str | None
+    today: dt.date
+
+
+class State(TypedDict, total=False):
+    question: str
+    started: float                 # time.perf_counter() at the start
+    routed: float                  # ... when the router finished
+    decision: RouteDecision
+    sql: SqlResult
+    chunks: list[dict]
+    sources_text: str
+    available: dict[str, Citation]  # source id (T1, D1..) -> its citation
+    draft: AnswerDraft
+    cited: list[str]
+    response: QueryResponse
+    llm_calls: Annotated[int, operator.add]
+    input_tokens: Annotated[int, operator.add]
+    output_tokens: Annotated[int, operator.add]
+    waited_ms: Annotated[int, operator.add]    # router and answer calls waiting on the rate limit
+    timings_ms: Annotated[dict[str, int], _merge]
+
+
+def _ms(seconds: float) -> int:
+    return round(seconds * 1000)
+
+
+def _usage(reply) -> dict:
+    """An LLM reply's counts, as a state update."""
+    return {"llm_calls": 0 if reply.cached else 1, "input_tokens": reply.input_tokens,
+            "output_tokens": reply.output_tokens + reply.thinking_tokens,
+            "waited_ms": getattr(reply, "waited_ms", 0)}
+
+
+def router(state: State, runtime: Runtime[Deps]) -> dict:
+    deps = runtime.context
+    decision, reply = route_question(state["question"], model=deps.model, generate=deps.generate)
+    now = time.perf_counter()
+    return {"decision": decision, "routed": now,
+            "timings_ms": {"route": _ms(now - state["started"])}, **_usage(reply)}
+
+
+def pick_sources(state: State) -> list[str]:
+    """After the router: the sources to fetch. Two names = both run at the same time."""
+    d = state["decision"]
+    nodes = (["sql_agent"] if d.sql_question else []) + (["search_docs"] if d.docs_question else [])
+    return nodes or ["write_answer"]
+
+
+def sql_agent(state: State, runtime: Runtime[Deps]) -> dict:
+    deps = runtime.context
+    r = deps.query_tables(state["decision"].sql_question, deps.today, model=deps.model)
+    return {"sql": r, "llm_calls": r.llm_calls, "input_tokens": r.input_tokens,
+            "output_tokens": r.output_tokens}
+
+
+def search_docs(state: State, runtime: Runtime[Deps]) -> dict:
+    return {"chunks": runtime.context.search(state["decision"].docs_question)}
+
+
+def write_answer(state: State, runtime: Runtime[Deps]) -> dict:
+    deps = runtime.context
+    start = time.perf_counter()
+    sql, chunks, question = state.get("sql"), state.get("chunks", []), state["question"]
+    available: dict[str, Citation] = {}
+    parts = []
+    if sql:
+        parts.append(sql_source_text(sql))
+        if sql.ok:  # a refusal or a failed query isn't something to cite
+            available["T1"] = sql_citation(sql)
+    if chunks:
+        parts.append(docs_source_text(chunks, question))
+        available.update({f"D{i}": doc_citation(c) for i, c in enumerate(chunks, 1)})
+    sources_text = "\n\n".join(parts)
+
+    prompt = f"Today is {deps.today.isoformat()}.\nQuestion: {question}\n\nSources:\n\n{sources_text}"
+    reply = deps.generate(prompt, system=SYSTEM, schema=AnswerDraft, model=deps.model)
+    return {"sources_text": sources_text, "available": available, "draft": reply.parsed,
+            "timings_ms": {"sources": _ms(start - state["routed"]),
+                           "answer": _ms(time.perf_counter() - start)},
+            **_usage(reply)}
+
+
+def check_citations(state: State) -> dict:
+    """Code, not the model: checks the cited ids and builds the response."""
+    draft, chunks, sql, question = state["draft"], state.get("chunks", []), state.get("sql"), state["question"]
+    available = dict(state["available"])
+    # Each cited excerpt shows the passage behind the claim, not just the chunk's start
+    claims = claims_by_id(draft.answer)
+    for i, c in enumerate(chunks, 1):
+        if f"D{i}" in claims and f"D{i}" in available:
+            available[f"D{i}"] = doc_citation(c, claims[f"D{i}"], question)
+    text, citations = link_citations(draft.answer, available)
+    ids = {"T1": "T1", **{f"D{i}": c["id"] for i, c in enumerate(chunks, 1)}}
+    cited = [ids[sid] for sid in cited_ids(draft.answer) if sid in available]
+    refused = draft.refused
+    if not refused and not citations:
+        # An answer that cites nothing it was given can't be checked: refuse instead,
+        # with the SQL agent's reason when it gave one (e.g. "no ward column")
+        reason = sql.refusal_reason if sql and not sql.answerable else None
+        text, refused = (f"{REFUSAL} {reason}" if reason else REFUSAL), True
+    response = QueryResponse(
+        answer=text or REFUSAL, route=state["decision"].route, citations=citations, refused=refused,
+        latency_ms=_ms(time.perf_counter() - state["started"]),
+        usage=Usage(llm_calls=state["llm_calls"], input_tokens=state["input_tokens"],
+                    output_tokens=state["output_tokens"]),
+        cost_usd=estimate_cost(state["input_tokens"], state["output_tokens"]))
+    return {"response": response, "cited": cited}
+
+
+def build_graph():
+    g = StateGraph(State, context_schema=Deps)
+    g.add_node("router", router)
+    g.add_node("sql_agent", sql_agent)
+    g.add_node("search_docs", search_docs)
+    g.add_node("write_answer", write_answer)
+    g.add_node("check_citations", check_citations)
+    g.add_edge(START, "router")
+    g.add_conditional_edges("router", pick_sources, ["sql_agent", "search_docs", "write_answer"])
+    # Both sources finish in the same step, so write_answer runs once, after both
+    g.add_edge("sql_agent", "write_answer")
+    g.add_edge("search_docs", "write_answer")
+    g.add_edge("write_answer", "check_citations")
+    g.add_edge("check_citations", END)
+    return g.compile()
+
+
+GRAPH = build_graph()
 
 
 def run(question: str, today: dt.date | None = None, *, model: str | None = None,
@@ -235,79 +389,16 @@ def run(question: str, today: dt.date | None = None, *, model: str | None = None
         from app.sql_agent import query_tables
     if search is None:
         from app.retrieval import search
-    generate = generate or default_generate
-    today = today or dt.date.today()
-    start = time.perf_counter()
-    trace = Trace(question=question, response=None)  # type: ignore[arg-type]
-
-    def lap(name: str, since: float) -> float:
-        now = time.perf_counter()
-        trace.timings_ms[name] = round((now - since) * 1000)
-        return now
-
-    def count(reply):
-        trace.timings_ms["waited"] = trace.timings_ms.get("waited", 0) + getattr(reply, "waited_ms", 0)
-        trace.llm_calls += 0 if reply.cached else 1
-        trace.input_tokens += reply.input_tokens
-        trace.output_tokens += reply.output_tokens + reply.thinking_tokens
-
-    decision, reply = route_question(question, model=model, generate=generate)
-    count(reply)
-    trace.decision = decision
-    t = lap("route", start)
-
-    # The two sources don't depend on each other: fetch them at the same time
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        sql_job = (pool.submit(query_tables, decision.sql_question, today, model=model)
-                   if decision.sql_question else None)
-        docs_job = pool.submit(search, decision.docs_question) if decision.docs_question else None
-        if sql_job:
-            trace.sql = sql_job.result()
-            trace.llm_calls += trace.sql.llm_calls
-            trace.input_tokens += trace.sql.input_tokens
-            trace.output_tokens += trace.sql.output_tokens
-        if docs_job:
-            trace.chunks = docs_job.result()
-    t = lap("sources", t)
-
-    available: dict[str, Citation] = {}
-    parts = []
-    if trace.sql:
-        parts.append(sql_source_text(trace.sql))
-        if trace.sql.ok:  # a refusal or a failed query isn't something to cite
-            available["T1"] = sql_citation(trace.sql)
-    if trace.chunks:
-        parts.append(docs_source_text(trace.chunks, question))
-        available.update({f"D{i}": doc_citation(c) for i, c in enumerate(trace.chunks, 1)})
-    trace.sources_text = "\n\n".join(parts)
-
-    prompt = f"Today is {today.isoformat()}.\nQuestion: {question}\n\nSources:\n\n{trace.sources_text}"
-    reply = generate(prompt, system=SYSTEM, schema=AnswerDraft, model=model)
-    count(reply)
-    trace.draft = draft = reply.parsed
-    lap("answer", t)
-
-    # Each cited excerpt shows the passage behind the claim, not just the chunk's start
-    claims = claims_by_id(draft.answer)
-    for i, c in enumerate(trace.chunks, 1):
-        if f"D{i}" in claims and f"D{i}" in available:
-            available[f"D{i}"] = doc_citation(c, claims[f"D{i}"], question)
-    text, citations = link_citations(draft.answer, available)
-    ids = {"T1": "T1", **{f"D{i}": c["id"] for i, c in enumerate(trace.chunks, 1)}}
-    trace.cited = [ids[sid] for sid in cited_ids(draft.answer) if sid in available]
-    refused = draft.refused
-    if not refused and not citations:
-        # An answer that cites nothing it was given can't be checked: refuse instead,
-        # with the SQL agent's reason when it gave one (e.g. "no ward column")
-        reason = trace.sql.refusal_reason if trace.sql and not trace.sql.answerable else None
-        text, refused = (f"{REFUSAL} {reason}" if reason else REFUSAL), True
-    trace.response = QueryResponse(
-        answer=text or REFUSAL, route=decision.route, citations=citations, refused=refused,
-        latency_ms=round((time.perf_counter() - start) * 1000),
-        usage=Usage(llm_calls=trace.llm_calls, input_tokens=trace.input_tokens,
-                    output_tokens=trace.output_tokens),
-        cost_usd=estimate_cost(trace.input_tokens, trace.output_tokens))
-    return trace
+    deps = Deps(generate=generate or default_generate, query_tables=query_tables, search=search,
+                model=model, today=today or dt.date.today())
+    s = GRAPH.invoke({"question": question, "started": time.perf_counter(), "llm_calls": 0,
+                      "input_tokens": 0, "output_tokens": 0, "waited_ms": 0, "timings_ms": {}},
+                     context=deps)
+    return Trace(question=question, response=s["response"], decision=s["decision"],
+                 sql=s.get("sql"), chunks=s.get("chunks", []), sources_text=s["sources_text"],
+                 draft=s["draft"], llm_calls=s["llm_calls"], input_tokens=s["input_tokens"],
+                 output_tokens=s["output_tokens"], cited=s["cited"],
+                 timings_ms={**s["timings_ms"], "waited": s["waited_ms"]})
 
 
 def estimate_cost(input_tokens: int, output_tokens: int) -> float:

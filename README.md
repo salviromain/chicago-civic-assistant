@@ -73,6 +73,8 @@ question ─► /query ──►│                                             
                                 code builds the citations; an uncited answer is refused
 ```
 
+The flow runs as a [LangGraph](https://langchain-ai.github.io/langgraph/) graph (`app/answer.py`): five nodes (`router`, `sql_agent`, `search_docs`, `write_answer`, `check_citations`) that share one state. A conditional edge after the router picks the sources, and the two sources run at the same time.
+
 What makes the answers trustworthy:
 
 - **The model never touches the database directly.** Its SQL is parsed (one `SELECT`, only the three tables, only allow-listed functions, a row limit), then run as a role that is read-only by itself, inside a read-only transaction with a timeout.
