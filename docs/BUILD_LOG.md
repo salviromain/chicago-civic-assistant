@@ -4,6 +4,63 @@ One entry per commit, newest first. Each entry says what changed, why, how to ch
 
 ---
 
+## The answer flow as a LangGraph graph
+
+**Goal:** run the steps in `app/answer.py` (router, the two sources, the answer, the citation check) as a **LangGraph** graph instead of plain function calls and a thread pool, without changing a single answer. LangGraph is a library for apps built as steps with branches, parallel work and loops; it's widely used for LLM apps, and the flow here has the first two.
+
+```
+router ─┬─ sql_agent ───┬─ write_answer ── check_citations
+        └─ search_docs ─┘
+```
+
+### What changed
+
+| File | Change |
+| --- | --- |
+| `app/answer.py` | The flow is now `GRAPH`, built once by `build_graph()`: a `State`, five nodes, a conditional edge after the router. `run()` and `Trace` keep their signatures, so the API, the evals and the tests didn't change |
+| `tests/test_answer.py` | 3 tests: both sources run at the same time, the SQL agent's tokens are added in, errors come out unchanged |
+| `requirements.txt` | `langgraph==1.3.6` (brings `langchain-core` and `langsmith`); image 438 MB → 508 MB |
+| `README.md` | One paragraph under "How it works" |
+
+### Step by step
+
+1. **State.** A `TypedDict` lists everything the steps share: the question, the route decision, the SQL result, the chunks, the sources text, the draft, the response. A node returns only the keys it sets, and LangGraph merges them in.
+2. **Reducers for counts.** `llm_calls`, `input_tokens`, `output_tokens` and the waiting time are marked `Annotated[int, operator.add]`, so the router's, the SQL agent's and the answer's counts add up instead of overwriting each other. That matters most when two nodes run at once: two nodes setting the same key without a reducer is an error.
+3. **Nodes.** `router` (one LLM call), `sql_agent` (`query_tables`, with its own review and repair inside), `search_docs` (`search`), `write_answer` (builds [T1]/[D1..] and calls the LLM), `check_citations` (code only: renumbers the citations, refuses an uncited answer, builds the `QueryResponse`). The bodies are the old code, moved.
+4. **Conditional edge.** After the router, `pick_sources` returns the nodes to run next: `["sql_agent"]`, `["search_docs"]` or both. LangGraph runs the nodes of one step in parallel threads, which replaces the `ThreadPoolExecutor`. Both sources end in the same step, so `write_answer` runs once, after both.
+5. **Run context.** The functions the nodes call (`generate`, `query_tables`, `search`), the model and today's date are passed for each run as `context=Deps(...)` (LangGraph's `context_schema`). The graph is compiled once at import time, and tests still pass fakes.
+6. **Checks:**
+   - `pytest`: 203 passed (200 old ones unchanged, 3 new).
+   - Full eval from the reply cache (`langgraph-cached`): all 87 answers, routes, refusals, citations, retrieved chunks and token counts identical to `day11-ties`.
+   - Full eval with an empty cache on the paid key (`langgraph-cold`, no judge, about $0.26): 0 errors, answer checks 100%, SQL execution 97.7%, recall@5 100%, citations 100%, refusals 10/10, p50/p95 2.5 s / 4.6 s (Day 11: 2.3 / 4.1 s).
+   - The graph's own cost, timed with instant fakes: 1.7 ms per question. The latency gap is Gemini's speed on the day.
+   - One `POST /query` on a local server: route both, two citations, 3.2 s.
+   - The Docker image builds and loads the graph.
+
+**Not moved into the graph:** the SQL agent's review and repair attempt stays a loop inside `app/sql_agent.query_tables`. It could become its own small graph (write SQL → review → run → repair once) later.
+
+**LangSmith tracing is off.** LangGraph can send every step, question text included, to LangSmith (LangChain's hosted tracing service), but only if `LANGSMITH_TRACING=true` and a LangSmith key are set. Neither is, so nothing leaves the service. That matches `LOG_QUESTIONS=false`.
+
+### Check it yourself
+
+```bash
+.venv/bin/python -m pytest -q tests/test_answer.py
+# The graph as a Mermaid diagram (paste it into mermaid.live):
+.venv/bin/python -c "from app.answer import GRAPH; print(GRAPH.get_graph().draw_mermaid())"
+# Same answers as Day 11, from the cache (no cost):
+.venv/bin/python -m evals.run_evals --label langgraph-cached --timing-from evals/results/day11-ties.jsonl
+```
+
+### Concepts
+
+- **Graph, node, edge:** the app as a flow chart. A **node** is one step (a Python function); an **edge** says which step comes next.
+- **Conditional edge:** an edge chosen at run time by a function of the state (here: which sources the router asked for). Returning two node names runs both.
+- **State and reducer:** the **state** is the shared record the nodes read and update. A **reducer** says how two updates to the same key combine (add them, merge them) instead of the last one winning.
+- **Super-step:** LangGraph runs the graph in rounds. All nodes triggered in one round run in parallel, and the next round starts when they've all finished. That's why `write_answer` waits for both sources.
+- **Compile:** `build_graph()` checks the graph (unknown nodes, unreachable steps) and turns it into a runnable object once. Each question then calls `GRAPH.invoke(...)`.
+
+---
+
 ## Demo GIF and screenshot re-recorded with the redesigned page
 
 **Goal:** the README shows the page as it looks now (the Linear/Vercel-style redesign).
