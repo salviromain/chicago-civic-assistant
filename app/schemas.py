@@ -16,6 +16,10 @@ class QueryRequest(BaseModel):
                           examples=["How many heat violations were recorded last winter, and what does the city code require landlords to provide?"])
 
 
+class DemoQueryRequest(QueryRequest):
+    captcha_token: str = Field(min_length=64, max_length=4096)
+
+
 class Passage(BaseModel):
     text: str
     highlights: list[str] = Field([], description="Words in the passage that match the claim, to highlight")

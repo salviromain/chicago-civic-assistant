@@ -4,6 +4,37 @@ One entry per commit, newest first. Each entry says what changed, why, how to ch
 
 ---
 
+## Protect the paid public demo
+
+**Goal**
+
+Let a visitor try the Chicago assistant without credentials while bounding bot traffic and paid model usage.
+
+### What changed
+
+| File | Change |
+| --- | --- |
+| `app/main.py`, `app/demo_verification.py` | The public endpoint accepts a **reCAPTCHA token** and verifies it with Google for the demo hostname before the answer pipeline starts. |
+| `app/demo_quota.py`, `scripts/setup_demo_quota.py` | PostgreSQL stores verification attempts and accepted live queries under separate limits. A dedicated database role can update these counts. |
+| `app/static/index.html`, `app/static/examples.json` | The page shows three saved examples and offers a checkbox for live questions. |
+| `scripts/deploy.sh` | Cloud Run uses a paid Gemini credential from Secret Manager and enables reCAPTCHA verification through its service identity. |
+
+### Step by step
+
+1. A saved example loads directly from the service without a model call.
+2. For a live question, the app reserves a verification attempt, then checks the browser's single-use proof and hostname with Google. An invalid proof ends the request before the model runs.
+3. After verification, the app allows up to 10 accepted questions per network and 100 overall each Pacific day. A **transaction** updates both counts together, so concurrent requests cannot exceed the cap.
+
+### Check it yourself
+
+Open the [live demo](https://civic-api-408605137306.us-east5.run.app/), click a saved example, then complete the checkbox and ask a question. Verify that a direct request to `POST /demo/query` without valid proof is rejected. Run the tests with `.venv/bin/python -m pytest -q`.
+
+### Concepts
+
+The browser's **site key** identifies the public widget. Cloud Run uses its own service identity for verification and keeps its Gemini credential in Secret Manager.
+
+---
+
 ## Document the public demo
 
 **Goal**

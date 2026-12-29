@@ -1,0 +1,45 @@
+{
+  "q021": {
+    "question": "Which address had the most heat violations recorded since 2025?",
+    "answer": "The addresses with the most heat violations recorded between 2025-01-01 and 2026-11-17 are 5110 S DR MARTIN L KING JR DR and 501 E 32ND ST, each with 4 violations [1]. Heat violations are cited under the old ordinance 13-196-410, which corresponds to the current rule 14X-8-802.2.2 [1].",
+    "route": "sql",
+    "citations": [
+      {
+        "source": "Chicago Data Portal: Building Violations",
+        "url": "https://data.cityofchicago.org/d/22u3-xenr",
+        "snippet": "SELECT address, COUNT(*) AS violation_count FROM building_violations WHERE violation_ordinance LIKE '%(13-196-410)%' GROUP BY address ORDER BY violation_count DESC LIMIT 5"
+      }
+    ]
+  },
+  "q038": {
+    "question": "How much notice must my landlord give before entering my apartment?",
+    "answer": "Except in cases of emergency or when repairs or maintenance elsewhere in the building unexpectedly require access, a landlord must provide at least two days' notice of their intent to enter your apartment [1].",
+    "route": "docs",
+    "citations": [
+      {
+        "source": "Municipal Code of Chicago, Section 5-12-050 (Landlord's right of access)",
+        "url": "https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il"
+      }
+    ]
+  },
+  "q070": {
+    "question": "How many heat violations were recorded in January 2026, and from what date each year must landlords supply heat?",
+    "answer": "There were 164 heat violations recorded in January 2026 [1]. Landlords must supply heat from September 15th of each year to June 1st of the succeeding year [2][3].",
+    "route": "both",
+    "citations": [
+      {
+        "source": "Chicago Data Portal: Building Violations",
+        "url": "https://data.cityofchicago.org/d/22u3-xenr",
+        "snippet": "SELECT COUNT(*) FROM building_violations WHERE violation_ordinance LIKE '%(13-196-410)%' AND violation_date >= '2026-01-01' AND violation_date < '2026-02-01' LIMIT 500"
+      },
+      {
+        "source": "Municipal Code of Chicago, Section 14X-8-802.2.2 (Heat to be provided)",
+        "url": "https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il"
+      },
+      {
+        "source": "Municipal Code of Chicago, Section 14X-8-802.3.2 (Heat to be provided)",
+        "url": "https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il"
+      }
+    ]
+  }
+}

@@ -89,6 +89,7 @@
 
   /* Examples */
   .examples { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+  #bot-check:not(:empty) { margin-top: 16px; }
   .examples .eyebrow { margin-bottom: 12px; }
   .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
   .group-name { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase;
@@ -101,19 +102,6 @@
     .group-name { width: 100%; }
     .examples button { height: auto; min-height: 28px; padding: 4px 10px; }
   }
-
-  /* API key */
-  details.key { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
-  details.key summary { cursor: pointer; list-style: none; font-size: 13px; color: var(--muted);
-                        display: flex; align-items: center; gap: 6px; }
-  details.key summary::-webkit-details-marker { display: none; }
-  details.key summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor;
-                                border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
-                                transition: transform .15s; margin-right: 2px; }
-  details.key[open] summary::before { transform: rotate(45deg); }
-  details.key summary:hover { color: var(--text); }
-  details.key .row { margin-top: 12px; }
-  details.key .hint { margin: 8px 0 0; }
 
   /* Answer */
   #result { margin-top: 16px; }
@@ -212,6 +200,7 @@
     <label for="q">Your question</label>
     <textarea id="q" maxlength="1000" required aria-describedby="enter-hint"
       placeholder="How many pothole complaints were made in ward 25 in 2026?"></textarea>
+    <div id="bot-check" data-site-key="{{DEMO_RECAPTCHA_SITE_KEY}}"></div>
     <div class="row">
       <button class="ask" id="ask" type="submit">Ask</button>
       <button class="cancel" id="cancel" type="button" hidden>Cancel</button>
@@ -219,25 +208,14 @@
       <span class="hint" id="enter-hint"><kbd>Enter</kbd> to ask · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>
     </div>
     <div class="examples">
-      <p class="eyebrow">Or try one</p>
+      <p class="eyebrow">Try a saved example</p>
       <div class="group"><span class="group-name">City data</span>
-        <button type="button" data-q="How many pothole complaints were made in ward 25 in 2026?">Pothole complaints in ward 25, 2026</button>
-        <button type="button" data-q="Which address had the most heat violations recorded since 2025?">Address with the most heat violations</button></div>
+        <button type="button" data-example="q021">Addresses with the most heat violations</button></div>
       <div class="group"><span class="group-name">City code</span>
-        <button type="button" data-q="What minimum temperature must my landlord keep my apartment at during the day?">Minimum heat during the day</button>
-        <button type="button" data-q="How much notice must my landlord give before entering my apartment?">Notice before a landlord enters</button></div>
-      <div class="group"><span class="group-name">Budget</span>
-        <button type="button" data-q="What is the proposed 2027 budget for the Chicago Fire Department?">Fire Department, 2027</button></div>
+        <button type="button" data-example="q038">Notice before a landlord enters</button></div>
       <div class="group"><span class="group-name">Both</span>
-        <button type="button" data-q="How many heat violations were recorded in January 2026, and what heat must landlords provide at night?">Heat violations in January 2026 + the night-time heat rule</button></div>
+        <button type="button" data-example="q070">January heat violations and the heating season</button></div>
     </div>
-    <details class="key" id="keybox">
-      <summary>API key</summary>
-      <div class="row">
-        <input id="key" type="password" autocomplete="off" placeholder="X-API-Key" aria-label="API key">
-      </div>
-      <p class="hint">Kept in this browser only. Ask the owner for a key.</p>
-    </details>
   </form>
 
   <section id="result" aria-live="polite"></section>
@@ -245,34 +223,53 @@
 <footer>
   <p>Answers come from a language model reading the data and documents shown under each answer: check the sources.
     The 2027 budget is proposed, not adopted. Not legal advice.</p>
-  <p>Questions are sent to Google's Gemini API (free tier), which may use them to improve its products. Don't include personal information.</p>
+  <p>Live questions are sent to Google's Gemini API. Please leave out personal information.
+    Google reCAPTCHA protects live queries. <a href="https://policies.google.com/privacy">Privacy Policy</a> ·
+    <a href="https://policies.google.com/terms">Terms of Service</a>.</p>
   <p>Data: <a href="https://data.cityofchicago.org">Chicago Data Portal</a>, the Municipal Code of Chicago, the City's 2027 Budget Recommendations.
     API: <a href="/docs">/docs</a>.</p>
 </footer>
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
-  const form = $("form"), q = $("q"), key = $("key"), ask = $("ask"), cancel = $("cancel"),
+  const form = $("form"), q = $("q"), ask = $("ask"), cancel = $("cancel"),
         status = $("status"), result = $("result"), enterHint = $("enter-hint");
+  const botCheck = $("bot-check");
+  let widgetId;
+  let botCheckUnavailable = !botCheck.dataset.siteKey;
+  if (!botCheckUnavailable) {
+    window.renderDemoBotCheck = () => {
+      widgetId = grecaptcha.enterprise.render(botCheck, {
+        sitekey: botCheck.dataset.siteKey,
+        size: botCheck.clientWidth < 304 ? "compact" : "normal",
+      });
+    };
+    const script = document.createElement("script");
+    script.src = "https://www.google.com/recaptcha/enterprise.js?onload=renderDemoBotCheck&render=explicit";
+    script.async = true;
+    script.addEventListener("error", () => { botCheckUnavailable = true; });
+    document.head.append(script);
+  }
   let running = null;  // { controller, timer } while a question is out
-  const store = {
-    get() { try { return localStorage.getItem("civic-api-key") || ""; } catch (e) { return ""; } },
-    set(v) { try { localStorage.setItem("civic-api-key", v); } catch (e) { /* private mode */ } },
-  };
-  key.value = store.get();
-  if (!key.value) $("keybox").open = true;
-
-  // An example asks right away (no key yet: open the key box first)
-  document.querySelectorAll(".examples button").forEach((b) =>
-    b.addEventListener("click", () => {
-      q.value = b.dataset.q;
-      if (!key.value.trim()) {
-        $("keybox").open = true;
-        key.focus();
-        status.textContent = "Add an API key, then press Ask.";
-        return;
+  let examples;
+  document.querySelectorAll("[data-example]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      if (ask.disabled) return;
+      ask.disabled = true;
+      try {
+        if (!examples) {
+          const response = await fetch("/demo/examples.json");
+          if (!response.ok) throw new Error("Examples unavailable");
+          examples = await response.json();
+        }
+        const example = examples[button.dataset.example];
+        q.value = example.question;
+        showAnswer(example, null, null);
+      } catch {
+        showError(0, "The saved examples could not be loaded. Please try again.");
+      } finally {
+        ask.disabled = false;
       }
-      form.requestSubmit();
     }));
 
   // Enter asks; Shift+Enter is a new line (not while an input method is composing)
@@ -329,7 +326,7 @@
     const routes = { sql: "Data tables", docs: "Documents", both: "Data tables + documents" };
     const meta = el("div", { class: "meta" },
       el("span", { class: "badge" }, routes[d.route] || d.route),
-      el("span", {}, seconds.toFixed(1) + " s"));
+      el("span", {}, seconds === null ? "Saved example" : seconds.toFixed(1) + " s"));
     if (d.usage) meta.append(el("span", { class: "dot", "aria-hidden": "true" }),
                              el("span", {}, d.usage.llm_calls + (d.usage.llm_calls === 1 ? " model call" : " model calls")));
     box.append(el("div", { class: "answer-head" }, el("p", { class: "eyebrow" }, "Answer"), meta));
@@ -371,7 +368,6 @@
 
   function showError(status, detail, retryAfter) {
     const messages = {
-      401: "The API key is missing or wrong. Open “API key” above.",
       422: "The question must be 3 to 1,000 characters.",
     };
     let text = messages[status] || detail || ("The service answered " + status + ".");
@@ -379,20 +375,29 @@
       const s = Number(retryAfter);
       text += " Try again in " + (s < 120 ? s + " s." : Math.ceil(s / 3600) + " h.");
     }
-    if (status === 401) $("keybox").open = true;
     result.replaceChildren(el("div", { class: "error", role: "alert" }, text));
   }
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const question = q.value.trim();
-    if (!question) return;
-    store.set(key.value.trim());
+    if (!question || ask.disabled) return;
+    if (widgetId === undefined) {
+      status.textContent = botCheckUnavailable
+        ? "Bot verification is unavailable. Try a saved example."
+        : "The bot check is loading. Please try again in a moment.";
+      return;
+    }
+    const captchaToken = grecaptcha.enterprise.getResponse(widgetId);
+    if (!captchaToken) {
+      status.textContent = "Complete the bot check to ask a live question.";
+      return;
+    }
     ask.disabled = true;
     cancel.hidden = false;
     enterHint.hidden = true;
     const t0 = performance.now();
-    // A ticking clock, so a slow answer (the free model tier can take 30 s) visibly isn't stuck
+    // Show elapsed time while the answer is running.
     const counter = el("span", {}, "0 s");
     status.replaceChildren(el("span", { class: "spinner", "aria-hidden": "true" }), "Looking it up… ", counter);
     result.replaceChildren(el("div", { class: "card skeleton", "aria-hidden": "true" },
@@ -400,10 +405,10 @@
     running = { controller: new AbortController(),
                 timer: setInterval(() => { counter.textContent = Math.round((performance.now() - t0) / 1000) + " s"; }, 1000) };
     try {
-      const r = await fetch("/query", {
+      const r = await fetch("/demo/query", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-API-Key": key.value.trim() },
-        body: JSON.stringify({ question }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, captcha_token: captchaToken }),
         signal: running.controller.signal,
       });
       const seconds = (performance.now() - t0) / 1000;
@@ -417,6 +422,7 @@
     } finally {
       clearInterval(running.timer);
       running = null;
+      grecaptcha.enterprise.reset(widgetId);
       ask.disabled = false;
       cancel.hidden = true;
       enterHint.hidden = false;

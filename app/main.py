@@ -15,6 +15,7 @@ Failures become clear errors, not a bare 500:
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import os
 import secrets
 import time
@@ -22,17 +23,21 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 
+from html import escape
 from pathlib import Path
 
+import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.responses import FileResponse, HTMLResponse
+from google.auth.exceptions import GoogleAuthError
 from pydantic import ValidationError
+from requests.exceptions import RequestException
 
-from app import __version__, logs
+from app import __version__, demo_quota, demo_verification, logs
 from app.config import Settings, get_settings
 from app.llm import QuotaExhausted
 from app.ratelimit import RateLimiter, client_address, seconds_until_pacific_midnight
-from app.schemas import ErrorResponse, HealthResponse, QueryRequest, QueryResponse
+from app.schemas import DemoQueryRequest, ErrorResponse, HealthResponse, QueryRequest, QueryResponse
 
 log = logs.setup()
 limiter = RateLimiter()
@@ -62,7 +67,7 @@ app = FastAPI(
 
 # Requests run here, so one can be abandoned when it passes its time limit. The
 # abandoned work finishes in the background (Python can't stop a thread), but the
-# client gets its 504 on time. 4 workers: the free tier allows ~8 Gemini calls a minute.
+# client gets its 504 on time. Four workers limit simultaneous answer pipelines.
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="query")
 
 
@@ -84,7 +89,7 @@ async def log_queries(request: Request, call_next):
         response.headers["X-Request-ID"] = request_id
         return response
     finally:
-        if request.url.path == "/query":
+        if request.url.path in ("/query", "/demo/query"):
             client = getattr(request.state, "client", None)
             fields = {"request_id": request_id, "status": status_code,
                       "latency_ms": round((time.perf_counter() - start) * 1000),
@@ -143,7 +148,7 @@ def rate_limit(request: Request, settings: Settings = Depends(get_settings)) -> 
                             headers={"Retry-After": str(limited.retry_after_s)})
 
 
-_health = {"checked": 0.0, "ok": False}
+_health = {"checked": float("-inf"), "ok": False}
 
 
 def database_ok() -> bool:
@@ -166,20 +171,22 @@ def _check_database() -> bool:
 
 
 PAGE = Path(__file__).parent / "static" / "index.html"
-# The page uses only its own inline style and script and calls only this service:
-# the browser refuses anything else (scripts or frames from other sites)
+# Allow the captcha widget on the demo page, alongside the app's own code.
 PAGE_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-                               "font-src 'self'; "
-                               "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
+                               "script-src 'unsafe-inline' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; "
+                               "frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; "
+                               "connect-src 'self' https://www.google.com/recaptcha/; font-src 'self'; "
+                               "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-def page() -> HTMLResponse:
-    return HTMLResponse(PAGE.read_text(), headers=PAGE_HEADERS)
+def page(settings: Settings = Depends(get_settings)) -> HTMLResponse:
+    html = PAGE.read_text().replace("{{DEMO_RECAPTCHA_SITE_KEY}}", escape(settings.demo_recaptcha_site_key, quote=True))
+    return HTMLResponse(html, headers=PAGE_HEADERS)
 
 
 FONT = Path(__file__).parent / "static" / "fonts" / "inter-latin.woff2"
@@ -188,9 +195,15 @@ FONT = Path(__file__).parent / "static" / "fonts" / "inter-latin.woff2"
 @app.get("/fonts/inter-latin.woff2", include_in_schema=False)
 def font() -> FileResponse:
     """The page's font (Inter, SIL Open Font License; app/static/fonts/Inter-LICENSE.txt),
-    served from here so the page loads nothing from other sites."""
+    served from here so the page can render its text without external fonts."""
     return FileResponse(FONT, media_type="font/woff2",
                         headers={"Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/demo/examples.json", include_in_schema=False)
+def demo_examples() -> FileResponse:
+    return FileResponse(PAGE.with_name("examples.json"), media_type="application/json",
+                        headers={"Cache-Control": "public, max-age=300"})
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -238,6 +251,7 @@ def query(req: QueryRequest, request: Request, settings: Settings = Depends(get_
     try:
         resp = job.result(timeout=settings.request_timeout_s)
     except FutureTimeout:
+        job.cancel()
         fields["error"] = "timeout"
         raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT,
                             f"No answer within {settings.request_timeout_s} s. Please try again.") from None
@@ -252,3 +266,44 @@ def query(req: QueryRequest, request: Request, settings: Settings = Depends(get_
                   llm_calls=resp.usage.llm_calls, input_tokens=resp.usage.input_tokens,
                   output_tokens=resp.usage.output_tokens, cost_usd=resp.cost_usd)
     return resp
+
+
+def _check_demo_quota(request: Request, settings: Settings, client: str, *, verification: bool = False) -> None:
+    try:
+        limited = demo_quota.admit(settings.demo_quota_database_url, client, settings.service_api_key,
+                                   time.time(), verification=verification)
+    except psycopg.Error as exc:
+        request.state.log["error"] = type(exc).__name__
+        raise HTTPException(503, "Live questions are temporarily unavailable. Try a saved example.") from None
+    if limited:
+        request.state.log["error"] = "rate_limited"
+        raise HTTPException(429, limited.reason, headers={"Retry-After": str(limited.retry_after_s)})
+
+
+@app.post("/demo/query", response_model=QueryResponse, include_in_schema=False)
+def demo_query(req: DemoQueryRequest, request: Request, settings: Settings = Depends(get_settings)) -> QueryResponse:
+    if not all((settings.demo_quota_database_url, settings.demo_recaptcha_site_key,
+                settings.demo_recaptcha_project, settings.demo_recaptcha_hostname)):
+        raise HTTPException(503, "Live questions are temporarily unavailable. Try a saved example.")
+    address = client_address(request.client.host if request.client else None,
+                             request.headers.get("x-forwarded-for"), settings.trusted_proxies)
+    try:
+        ip = ipaddress.ip_address(address)
+        # Group IPv6 privacy addresses in the same network.
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        client = str(ipaddress.ip_network((ip, 64), strict=False)) if ip.version == 6 else str(ip)
+    except ValueError:
+        ip, client = None, "unknown"
+    request.state.client = client
+    _check_demo_quota(request, settings, client, verification=True)
+    try:
+        verified = demo_verification.verify(req.captcha_token, settings, user_agent=request.headers.get("user-agent", ""),
+                                            ip_address=str(ip) if ip else None)
+    except (GoogleAuthError, RequestException, ValueError) as exc:
+        request.state.log["error"] = type(exc).__name__
+        raise HTTPException(503, "Bot verification is temporarily unavailable. Try a saved example.") from None
+    if not verified:
+        request.state.log["error"] = "bot_verification_failed"
+        raise HTTPException(403, "Please complete the bot check again.")
+    _check_demo_quota(request, settings, client)
+    return query(req, request, settings)

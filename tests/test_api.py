@@ -10,9 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from app import answer, main
+from app import answer, demo_quota, demo_verification, main
 from app.config import Settings, get_settings
 from app.llm import QuotaExhausted
+from app.ratelimit import Limited
 from app.schemas import Citation, QueryResponse, Route
 
 client = TestClient(main.app, raise_server_exceptions=False)
@@ -80,6 +81,72 @@ def test_health_reports_the_database(monkeypatch):
 def test_query_requires_api_key(pipeline):
     assert ask(headers={}).status_code == 401
     assert ask(headers={"X-API-Key": "wrong"}).status_code == 401
+
+
+@pytest.fixture
+def demo(settings, monkeypatch):
+    settings(demo_quota_database_url="postgresql://quota",
+             demo_recaptcha_site_key="public-key", demo_recaptcha_project="demo-project",
+             demo_recaptcha_hostname="demo.example")
+    monkeypatch.setattr(answer, "answer", lambda _: pytest.fail("Unexpected model call"))
+    monkeypatch.setattr(demo_verification, "verify", lambda *args, **kwargs: False)
+    monkeypatch.setattr(demo_quota, "admit", lambda *args, **kwargs: None)
+    return {"question": "How many potholes?", "captcha_token": "x" * 100}
+
+
+def test_demo_rejects_missing_or_invalid_proof(demo, monkeypatch):
+    admissions = []
+    monkeypatch.setattr(demo_quota, "admit",
+                        lambda *args, verification=False: admissions.append(verification))
+    assert client.post("/demo/query", json={"question": demo["question"]}).status_code == 422
+    assert client.post("/demo/query", json=demo).status_code == 403
+    assert admissions == [True]  # invalid proof only spends a verification attempt
+
+
+def test_demo_stops_before_verification_when_attempts_are_exhausted(demo, monkeypatch):
+    monkeypatch.setattr(demo_verification, "verify",
+                        lambda *args, **kwargs: pytest.fail("Unexpected verification call"))
+    monkeypatch.setattr(demo_quota, "admit",
+                        lambda *args, **kwargs: Limited(30, "Verification limit"))
+    response = client.post("/demo/query", json=demo)
+    assert response.status_code == 429 and response.headers["Retry-After"] == "30"
+
+
+def test_demo_only_runs_model_after_valid_proof_and_admission(demo, monkeypatch):
+    monkeypatch.setattr(demo_verification, "verify", lambda *args, **kwargs: True)
+    monkeypatch.setattr(demo_quota, "admit", lambda *args, verification=False:
+                        None if verification else Limited(30, "Question limit"))
+    assert client.post("/demo/query", json=demo).status_code == 429
+
+    monkeypatch.setattr(demo_quota, "admit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(answer, "answer", lambda _: GOOD)
+    assert client.post("/demo/query", json=demo).json()["answer"] == GOOD.answer
+
+
+@pytest.mark.parametrize(("token_properties", "verified"), [
+    ({"valid": True, "hostname": "demo.example"}, True),
+    ({"valid": False, "hostname": "demo.example"}, False),
+    ({"valid": True, "hostname": "other.example"}, False),
+])
+def test_demo_verification_checks_validity_and_hostname(monkeypatch, token_properties, verified):
+    import requests
+    from contextlib import nullcontext
+
+    response = requests.Response()
+    response.status_code = 200
+    response._content = json.dumps({"tokenProperties": token_properties}).encode()
+
+    class Session:
+        def post(self, url, *, json, **kwargs):
+            assert url.endswith("/projects/demo-project/assessments")
+            assert json["event"]["siteKey"] == "public-key"
+            return response
+
+    monkeypatch.setattr(demo_verification, "_credentials", lambda: None)
+    monkeypatch.setattr(demo_verification, "AuthorizedSession", lambda *args, **kwargs: nullcontext(Session()))
+    settings = Settings(demo_recaptcha_site_key="public-key", demo_recaptcha_project="demo-project",
+                        demo_recaptcha_hostname="demo.example")
+    assert demo_verification.verify("token", settings, user_agent="test", ip_address=None) is verified
 
 
 def test_query_validates_input(pipeline):

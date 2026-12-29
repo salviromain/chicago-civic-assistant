@@ -86,7 +86,7 @@ What makes the answers trustworthy:
 
 ## Try it
 
-- The [public demo](https://civic-api-408605137306.us-east5.run.app/) has three saved examples spanning city data, city code, and a question that uses both. Live questions use Gemini's free tier and can take 15–30 seconds when busy. The live demo allows five questions per network and 100 across all visitors per day, with a reset at midnight Pacific.
+- The [public demo](https://civic-api-408605137306.us-east5.run.app/) has three saved examples spanning city data, city code, and a question that uses both. For live questions, complete the reCAPTCHA checkbox. Live answers use Gemini's paid tier. The demo allows 10 live questions per network and 100 across all visitors per day, with a reset at midnight Pacific.
 - For programmatic access, send `{"question": "..."}` to `POST /query` with an `X-API-Key` header. See the [API reference](https://civic-api-408605137306.us-east5.run.app/docs).
 
 The response has the `answer` (with `[1]`, `[2]` markers), the `route` (sql, docs or both), the `citations` (the SQL that ran, or the code section / budget page with a link and, in `passages`, the passage behind each claim citing it, each with the `highlights` that match the claim; `snippet` joins them), `refused`, `latency_ms`, token `usage` and `cost_usd`. Errors: `401` bad key, `422` bad input, `429` too many questions (per client: 5 a minute, 50 a day; `Retry-After` says when to try again), `502` the language model failed, `503` database down or daily quota used up, `504` no answer within 30 s. Each response has an `X-Request-ID` header that matches its line in the server log.
@@ -114,9 +114,9 @@ With Docker, as deployed: `docker compose up --build api`. Tests: `pytest -q` (1
 | --- | --- |
 | API + page | Cloud Run, `us-east5` (Ohio), one instance, scales to zero (`scripts/deploy.sh`); image 438 MB, non-root |
 | Database | Neon free plan, `aws-us-east-2` (Ohio), copied from the local one by `scripts/setup_neon.py`; the API connects as the read-only `civic_reader` |
-| Secrets | Google Secret Manager (Gemini key, the service's API key, the read-only database URL), read at startup, never in the image |
-| Gemini | The public demo uses a free-tier key from a project with billing off, so visitors can't create costs; development and CI use a paid key |
-| Limits and logs | The public demo's daily quota is stored in PostgreSQL and survives restarts. The keyed API allows 5 questions per minute and 50 per day per client, with a service-wide cap of 100 per day. Each live question produces a JSON log with status, latency, tokens and cost. |
+| Secrets | Google Secret Manager supplies the Gemini key, the service API key, and separate database URLs for read-only queries and demo counters. |
+| Gemini | The deployment uses a dedicated paid credential restricted to the Gemini API. Development and CI use their own credentials. |
+| Limits and logs | The public demo stores daily question and verification counts in PostgreSQL. The keyed API allows 5 questions per minute and 50 per day per client, with a service-wide cap of 100 per day. Each live question produces a JSON log with status, latency, tokens and cost. |
 | CI | GitHub Actions: 199 tests on every push; on pull requests, a live 10-question eval against Neon that fails below 80% (~$0.04 a run) |
 
 ## Evaluation
@@ -158,16 +158,16 @@ Checked by testing, not assumed (details: the "Security pass" entries in [docs/B
 | --- | --- |
 | LLM-written SQL | Parsed with sqlglot: one `SELECT`, three tables, **allow-listed functions** (32 hostile queries refused; 262 known-good ones pass), row limit |
 | Database | Role `civic_reader`: SELECT on four tables only, read-only by default, no temp tables, 20 connections, 15 s timeout; plus a READ ONLY transaction per query |
-| API | `POST /query` checks a 256-bit API key in constant time and limits failed attempts. The public demo checks its shared daily quota before running the answer pipeline. Both apply a 16 KB request body limit, HSTS, nosniff and frame protection. |
+| API | `POST /query` checks a 256-bit API key in constant time and limits failed attempts. The public demo verifies a single-use reCAPTCHA token for its hostname and checks its shared daily quota before running the answer pipeline. Both apply a 16 KB request body limit, HSTS, nosniff and frame protection. |
 | Page | Server text inserted as text only (no `innerHTML`); strict Content Security Policy; only `http(s)` links |
 | Secrets | In Secret Manager; never in git (history scanned), the image or logs; logs hold a salted client hash, not IPs or questions |
-| Cloud | Each service account holds only the permissions it needs; Gemini keys restricted to the Gemini API; the demo key has no billing |
+| Cloud | The Cloud Run service identity can create reCAPTCHA assessments. Gemini keys are restricted to the Gemini API. |
 | Supply chain | Pinned dependencies (pip-audit clean), actions pinned to commit ids, Dependabot, secret scanning with push protection |
 
 ## Limits
 
 - **Coverage:** three tables from 2025-01-01 to mid-November 2026, four document sets. 311 information-only calls and aircraft-noise complaints aren't loaded; building violations have no ward column. Such questions are refused.
-- **The free-tier demo is slow at times** (p50 17 s, p95 35 s measured), against 2–4 s on the paid tier.
+- **Live response times vary.** The paid-tier pipeline measured 2.5 s median and 4.6 s p95 in the cold LangGraph eval. Browser requests also include bot verification and quota checks. Saved examples are served directly.
 - **15 held-out questions is a small test,** written by the same person who wrote the fixes.
 - **Not legal advice.** Answers can be wrong; the citations are there to check them.
 

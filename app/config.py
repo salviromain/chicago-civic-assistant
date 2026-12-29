@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     service_api_key: str = "change-me"
     request_timeout_s: int = 30  # one /query request; past this the API answers 504
+    demo_quota_database_url: str = ""
+    demo_recaptcha_site_key: str = ""
+    demo_recaptcha_project: str = ""
+    demo_recaptcha_hostname: str = ""
 
     # Request limits for /query (app/ratelimit.py); 0 turns one off. Days end at midnight Pacific.
     rate_limit_per_minute: int = 5     # per client
