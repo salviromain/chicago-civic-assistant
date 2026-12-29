@@ -6,7 +6,7 @@ requests==2.34.2       # ingest: Chicago Data Portal downloads
 pandas==3.1.1          # ingest
 SQLAlchemy==2.1.9     # table loading and database utility scripts
 pyarrow==26.0.1        # ingest
-pymupdf==2.1           # ingest: PDF text
+pymupdf==2.3           # ingest: PDF text
 
 # tests
 pytest==9.2.0
