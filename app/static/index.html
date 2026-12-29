@@ -6,6 +6,7 @@
 <title>Chicago Civic Data Assistant</title>
 <meta name="description" content="Ask about Chicago 311 requests, building violations and permits, the Municipal Code, and the proposed 2027 budget. Every answer cites its sources.">
 <meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.png" type="image/png">
 <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   /* Inter, served by this service (the page loads nothing from other sites). SIL OFL 1.1 */
@@ -14,20 +15,22 @@
     src: url(/fonts/inter-latin.woff2) format("woff2");
   }
   :root {
-    --bg: #fafafa; --card: #ffffff; --border: #e5e7eb; --border-strong: #d1d5db;
-    --text: #111827; --text-2: #374151; --muted: #6b7280; --subtle: #f3f4f6;
-    --accent: #111827; --accent-hover: #1f2937; --accent-text: #ffffff;
-    --ring: rgba(17, 24, 39, .08); --mark: #fef3c7;
+    --bg: #f5fafd; --card: #ffffff; --border: #d9e6ee; --border-strong: #abc9da;
+    --text: #0f172a; --text-2: #334155; --muted: #475569; --subtle: #e6f6fc;
+    --accent: #075775; --accent-hover: #06415b; --accent-text: #ffffff;
+    --sky: #41b6e6; --focus: #0878a5; --star: #e4002b;
+    --ring: #41b6e634; --mark: #caeffb; --shadow: 0 2px 6px #16334908, 0 14px 36px #1633490a;
     --warn-bg: #fffbeb; --warn-border: #fde68a; --warn: #92400e;
     --err-bg: #fef2f2; --err-border: #fecaca; --err: #991b1b;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0a0a0a; --card: #111111; --border: #262626; --border-strong: #3a3a3a;
-      --text: #ededed; --text-2: #d4d4d4; --muted: #a1a1a1; --subtle: #1a1a1a;
-      --accent: #ededed; --accent-hover: #ffffff; --accent-text: #0a0a0a;
-      --ring: rgba(237, 237, 237, .12); --mark: rgba(250, 204, 21, .22);
+      --bg: #0c1420; --card: #121e2d; --border: #2b3d50; --border-strong: #486a80;
+      --text: #f2f7fb; --text-2: #d5e3ef; --muted: #b2c2d2; --subtle: #1a3345;
+      --accent: #a6e3f6; --accent-hover: #d4f3ff; --accent-text: #0c2231;
+      --focus: #74ccef; --star: #ff4e69;
+      --ring: #41b6e635; --mark: #27536a; --shadow: 0 8px 32px #0003;
       --warn-bg: #1f1806; --warn-border: #4d3a0a; --warn: #fcd34d;
       --err-bg: #200b0b; --err-border: #4c1515; --err: #fca5a5;
     }
@@ -41,46 +44,44 @@
   a { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong);
       text-underline-offset: 3px; text-decoration-thickness: 1px; }
   a:hover { text-decoration-color: currentColor; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 
   /* Top bar */
   .topbar { border-bottom: 1px solid var(--border); background: var(--card); }
-  .topbar-in { max-width: 720px; margin: 0 auto; padding: 0 16px; height: 56px;
+  .topbar::before { content: ""; display: block; height: 5px; border-block: 1px solid var(--sky); }
+  .topbar-in { max-width: 756px; margin: 0 auto; padding: 0 20px; min-height: 58px; gap: 12px;
                display: flex; align-items: center; justify-content: space-between; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px;
-           letter-spacing: -.01em; }
-  .logo { width: 24px; height: 24px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; }
-  .logo svg { width: 16px; height: 16px; fill: #ef4444; }
-  .nav { display: flex; gap: 20px; font-size: 13px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px;
+           letter-spacing: -.02em; }
+  .logo { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 7px; background: var(--subtle); display: grid; place-items: center; }
+  .logo svg { width: 19px; height: 19px; fill: var(--star); }
+  .nav { display: flex; gap: 17px; font-size: 13px; font-weight: 550; }
   .nav a { color: var(--muted); text-decoration: none; }
-  .nav a:hover { color: var(--text); }
+  .nav a:hover { color: var(--accent); text-decoration: underline; }
 
-  main { max-width: 720px; margin: 0 auto; padding: 48px 16px 64px; }
-  h1 { font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -.025em; margin: 0 0 10px; }
-  .lede { color: var(--muted); font-size: 15px; margin: 0 0 16px; max-width: 60ch; }
-  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 32px; padding: 0; list-style: none; }
-  .facts li { font-size: 12px; color: var(--text-2); border: 1px solid var(--border); background: var(--card);
-              border-radius: 999px; padding: 2px 10px; font-variant-numeric: tabular-nums; }
+  main { max-width: 756px; margin: 0 auto; padding: clamp(28px, 6vw, 62px) 20px 48px; }
+  h1 { font-size: clamp(32px, 6vw, 46px); line-height: 1.08; font-weight: 700; letter-spacing: -.052em; margin: 0 0 11px; }
+  .lede { color: var(--muted); font-size: 15px; margin: 0 0 24px; max-width: 58ch; }
 
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
-  .eyebrow { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: .02em; margin: 0; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 15px;
+          padding: clamp(15px, 4vw, 24px); box-shadow: var(--shadow); }
+  .eyebrow { font-size: 13px; font-weight: 650; color: var(--text); margin: 0; }
 
   /* Question */
-  label { display: block; font-size: 13px; font-weight: 500; color: var(--text-2); margin-bottom: 8px; }
-  textarea, input { width: 100%; font: inherit; font-size: 15px; color: var(--text); background: var(--card);
-                    border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
-                    transition: border-color .15s, box-shadow .15s; }
-  textarea { min-height: 88px; resize: vertical; line-height: 1.5; }
-  textarea::placeholder, input::placeholder { color: #9ca3af; }
-  textarea:focus, input:focus { outline: none; border-color: var(--border-strong); box-shadow: 0 0 0 3px var(--ring); }
+  label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 7px; }
+  textarea { display: block; width: 100%; min-height: 86px; resize: vertical; font: inherit; font-size: 16px;
+             line-height: 1.5; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong);
+             border-radius: 9px; padding: 11px 13px; transition: border-color .15s, box-shadow .15s; }
+  textarea::placeholder { color: var(--muted); }
+  textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
   .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
   button { font: inherit; cursor: pointer; }
-  button.ask { height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--accent);
-               background: var(--accent); color: var(--accent-text); font-size: 14px; font-weight: 500;
+  button.ask { height: 42px; padding: 0 19px; border-radius: 8px; border: 1px solid var(--accent);
+               background: var(--accent); color: var(--accent-text); font-size: 14px; font-weight: 650;
                transition: background .15s; }
   button.ask:hover { background: var(--accent-hover); }
   button.ask:disabled { opacity: .5; cursor: wait; }
-  button.cancel { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
+  button.cancel { height: 42px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
                   background: var(--card); color: var(--text); font-size: 14px; font-weight: 500; }
   button.cancel:hover { background: var(--subtle); }
   .hint { color: var(--muted); font-size: 13px; }
@@ -88,20 +89,14 @@
         border-bottom-width: 2px; border-radius: 4px; padding: 2px 5px; background: var(--card); }
 
   /* Examples */
-  .examples { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+  .examples { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 17px; padding-top: 14px;
+              border-top: 1px solid var(--border); }
   #bot-check:not(:empty) { margin-top: 16px; }
-  .examples .eyebrow { margin-bottom: 12px; }
-  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
-  .group-name { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase;
-                letter-spacing: .06em; width: 84px; flex: none; }
-  .examples button { height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border);
-                     background: var(--card); color: var(--text-2); font-size: 13px; text-align: left;
+  .examples .eyebrow { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+  .examples button { min-height: 35px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border);
+                     background: var(--card); color: var(--accent); font-size: 12px; font-weight: 550; text-align: left;
                      transition: background .15s, border-color .15s; }
-  .examples button:hover { background: var(--subtle); border-color: var(--border-strong); color: var(--text); }
-  @media (max-width: 520px) {
-    .group-name { width: 100%; }
-    .examples button { height: auto; min-height: 28px; padding: 4px 10px; }
-  }
+  .examples button:hover, .examples button[aria-pressed="true"] { background: var(--subtle); border-color: var(--border-strong); }
 
   /* Answer */
   #result { margin-top: 16px; }
@@ -111,12 +106,12 @@
   .answer { font-size: 16px; line-height: 1.7; white-space: pre-wrap; margin: 0; color: var(--text); }
   /* Citation markers: raised without vertical-align: super, which spaces lines unevenly */
   .answer a { display: inline-block; position: relative; top: -.35em; margin-left: 3px; min-width: 16px; padding: 0 4px; text-align: center;
-              font-size: 11px; line-height: 16px; font-weight: 600; color: var(--text-2);
-              border: 1px solid var(--border); border-radius: 4px; text-decoration: none;
+              font-size: 11px; line-height: 16px; font-weight: 700; color: var(--accent);
+              border: 1px solid var(--border-strong); border-radius: 5px; text-decoration: none;
               font-variant-numeric: tabular-nums; background: var(--subtle); }
-  .answer a:hover { border-color: var(--border-strong); color: var(--text); }
+  .answer a:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: 12px; }
-  .badge { color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-weight: 500; }
+  .badge { color: var(--accent); background: var(--subtle); border-radius: 999px; padding: 2px 8px; font-weight: 600; }
   .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--border-strong); }
   .refused { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn);
              border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; font-size: 14px; }
@@ -135,14 +130,14 @@
   ol.sources li:first-child { border-top: 0; padding-top: 4px; }
   ol.sources li:target .src-num { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   .src-num { width: 24px; height: 24px; display: grid; place-items: center; font-size: 12px; font-weight: 600;
-             color: var(--text-2); border: 1px solid var(--border); border-radius: 6px; background: var(--subtle);
+             color: var(--accent); border: 1px solid var(--border-strong); border-radius: 6px; background: var(--subtle);
              transition: background .2s, color .2s; }
   .src { font-size: 14px; font-weight: 500; line-height: 24px; overflow-wrap: anywhere; min-width: 0; }
   details.snip { grid-column: 2; margin-top: -6px; min-width: 0; }
   @media (max-width: 520px) { details.snip { grid-column: 1 / -1; margin-top: 0; } }
   details.snip summary { cursor: pointer; font-size: 12px; color: var(--muted); }
   details.snip summary:hover { color: var(--text); }
-  blockquote { margin: 8px 0 0; padding: 10px 14px; border-left: 2px solid var(--border-strong);
+  blockquote { margin: 8px 0 0; padding: 10px 14px; border-left: 2px solid var(--sky);
                background: var(--bg); border-radius: 0 6px 6px 0; white-space: pre-line;
                font-size: 14px; line-height: 1.65; color: var(--text-2); }
   mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
@@ -165,10 +160,20 @@
   @keyframes pulse { 50% { opacity: .45; } }
   @media (prefers-reduced-motion: reduce) { .spinner, .skeleton .bar { animation: none; } }
 
-  footer { max-width: 688px; margin: 0 auto; padding: 24px 0 48px; border-top: 1px solid var(--border);
+  footer { max-width: 716px; margin: 0 auto; padding: 13px 0 40px; border-top: 1px solid var(--border);
            color: var(--muted); font-size: 12px; line-height: 1.6; }
+  footer summary { width: fit-content; cursor: pointer; font-weight: 650; }
+  footer summary:hover { color: var(--accent); }
+  footer details[open] summary { margin-bottom: 8px; }
   footer p { margin: 0 0 8px; }
-  @media (max-width: 720px) { footer { margin: 0 16px; } }
+  @media (max-width: 756px) { footer { margin: 0 20px; } }
+  @media (max-width: 400px) {
+    main, .topbar-in { padding-inline: 15px; }
+    footer { margin-inline: 15px; }
+    .brand, .nav { font-size: 12px; }
+    .nav { gap: 12px; }
+    #enter-hint { display: none; }
+  }
   footer a { color: var(--text-2); }
 </style>
 </head>
@@ -187,14 +192,7 @@
 </header>
 <main>
   <h1>Ask about Chicago</h1>
-  <p class="lede">311 service requests, building violations and permits, the Municipal Code's heat and
-    landlord-tenant chapters, and the proposed 2027 budget. Every answer cites its sources,
-    and it says so when the data can't answer.</p>
-  <ul class="facts" aria-label="What it covers">
-    <li>311 · violations · permits</li>
-    <li>Jan 2025 – Nov 2026</li>
-    <li>Municipal Code + 2027 budget</li>
-  </ul>
+  <p class="lede">Get answers with citations from Chicago’s city records, Municipal Code, and proposed 2027 budget.</p>
 
   <form class="card" id="form">
     <label for="q">Your question</label>
@@ -209,25 +207,24 @@
     </div>
     <div class="examples">
       <p class="eyebrow">Try a saved example</p>
-      <div class="group"><span class="group-name">City data</span>
-        <button type="button" data-example="q021">Addresses with the most heat violations</button></div>
-      <div class="group"><span class="group-name">City code</span>
-        <button type="button" data-example="q038">Notice before a landlord enters</button></div>
-      <div class="group"><span class="group-name">Both</span>
-        <button type="button" data-example="q070">January heat violations and the heating season</button></div>
+      <button type="button" data-example="q021" aria-pressed="false">Heat violations by address</button>
+      <button type="button" data-example="q038" aria-pressed="false">Landlord notice to enter</button>
+      <button type="button" data-example="q070" aria-pressed="false">Heat violations and heating season</button>
     </div>
   </form>
 
   <section id="result" aria-live="polite"></section>
 </main>
 <footer>
-  <p>Answers come from a language model reading the data and documents shown under each answer: check the sources.
-    The 2027 budget is proposed, not adopted. Not legal advice.</p>
-  <p>Live questions are sent to Google's Gemini API. Please leave out personal information.
-    Google reCAPTCHA protects live queries. <a href="https://policies.google.com/privacy">Privacy Policy</a> ·
-    <a href="https://policies.google.com/terms">Terms of Service</a>.</p>
-  <p>Data: <a href="https://data.cityofchicago.org">Chicago Data Portal</a>, the Municipal Code of Chicago, the City's 2027 Budget Recommendations.
-    API: <a href="/docs">/docs</a>.</p>
+  <details>
+    <summary>Data and privacy</summary>
+    <p>Check answers against their sources. The 2027 budget is proposed. This tool does not provide legal advice.</p>
+    <p>Live questions use Google Gemini and reCAPTCHA. Leave out personal information.
+      <a href="https://policies.google.com/privacy">Google Privacy Policy</a> ·
+      <a href="https://policies.google.com/terms">Terms of Service</a></p>
+    <p>Sources include the <a href="https://data.cityofchicago.org">Chicago Data Portal</a> (Jan 2025 to Nov 2026),
+      the Municipal Code of Chicago, and the City’s 2027 Budget Recommendations.</p>
+  </details>
 </footer>
 <script>
 (function () {
@@ -252,7 +249,11 @@
   }
   let running = null;  // { controller, timer } while a question is out
   let examples;
-  document.querySelectorAll("[data-example]").forEach((button) =>
+  const exampleButtons = document.querySelectorAll("[data-example]");
+  function selectExample(selected) {
+    exampleButtons.forEach((button) => button.setAttribute("aria-pressed", String(button === selected)));
+  }
+  exampleButtons.forEach((button) =>
     button.addEventListener("click", async () => {
       if (ask.disabled) return;
       ask.disabled = true;
@@ -265,6 +266,7 @@
         const example = examples[button.dataset.example];
         q.value = example.question;
         showAnswer(example, null, null);
+        selectExample(button);
       } catch {
         showError(0, "The saved examples could not be loaded. Please try again.");
       } finally {
@@ -393,6 +395,7 @@
       status.textContent = "Complete the bot check to ask a live question.";
       return;
     }
+    selectExample(null);
     ask.disabled = true;
     cancel.hidden = false;
     enterHint.hidden = true;

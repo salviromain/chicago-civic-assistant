@@ -278,6 +278,15 @@ def test_the_font_is_served_from_here():
     assert "font-src 'self'" in client.get("/").headers["Content-Security-Policy"]
 
 
+def test_the_browser_tab_uses_the_chicago_flag():
+    page = client.get("/")
+    assert 'rel="icon" href="/favicon.png"' in page.text
+    assert "img-src 'self'" in page.headers["Content-Security-Policy"]
+    icon = client.get("/favicon.png")
+    assert icon.status_code == 200 and icon.headers["content-type"] == "image/png"
+    assert icon.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+
 def test_oversized_bodies_are_refused_before_reading(pipeline):
     r = client.post("/query", content=b'{"question": "' + b"x" * 20_000 + b'"}',
                     headers={**KEY, "Content-Type": "application/json"})

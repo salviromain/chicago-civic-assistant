@@ -4,10 +4,7 @@ Ask questions about Chicago in plain English and get answers that **cite their s
 
 **[Try the live demo](https://civic-api-408605137306.us-east5.run.app/)**. Open a saved example for an immediate answer with citations, or ask your own question. No sign-in or API key is required.
 
-![Asking a question that needs both a data table and the Municipal Code](docs/demo.gif)
-
-> "How many rat complaints were made in ward 1 in 2026, and what must a landlord do about rodents?"
-> → 1,099 complaints, from a SQL query over 1.8 million 311 requests [1], and the landlord's duty from Municipal Code section 5-12-110 [2], with the sentence that says so highlighted. 7.1 s (paid tier, nothing cached).
+![The live Chicago assistant showing a saved answer with citations to building violations and the Municipal Code](docs/screenshot.png)
 
 ## The problem
 
@@ -106,7 +103,7 @@ python -m ingest.load_docs                   # PDFs downloaded by hand to data/d
 uvicorn app.main:app --reload                # http://localhost:8000 (page) and /docs
 ```
 
-With Docker, as deployed: `docker compose up --build api`. Tests: `pytest -q` (199; no database or API key needed: the models and database are faked). Evals: `python -m evals.run_evals --label mine` (~$0.30 on a paid key; replies are cached, so re-runs are free).
+With Docker, as deployed: `docker compose up --build api`. Run the 210 tests with `.venv/bin/python -m pytest -q`. The tests use simulated model and database responses. Evals: `python -m evals.run_evals --label mine` (~$0.30 on a paid key; replies are cached, so re-runs are free).
 
 ## Deployment
 
@@ -117,7 +114,7 @@ With Docker, as deployed: `docker compose up --build api`. Tests: `pytest -q` (1
 | Secrets | Google Secret Manager supplies the Gemini key, the service API key, and separate database URLs for read-only queries and demo counters. |
 | Gemini | The deployment uses a dedicated paid credential restricted to the Gemini API. Development and CI use their own credentials. |
 | Limits and logs | The public demo stores daily question and verification counts in PostgreSQL. The keyed API allows 5 questions per minute and 50 per day per client, with a service-wide cap of 100 per day. Each live question produces a JSON log with status, latency, tokens and cost. |
-| CI | GitHub Actions: 199 tests on every push; on pull requests, a live 10-question eval against Neon that fails below 80% (~$0.04 a run) |
+| CI | GitHub Actions runs 210 tests on every push. Pull requests also run a live 10-question eval against Neon that fails below 80% (~$0.04 a run). |
 
 ## Evaluation
 

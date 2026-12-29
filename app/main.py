@@ -176,7 +176,7 @@ PAGE_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
                                "script-src 'unsafe-inline' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; "
                                "frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; "
-                               "connect-src 'self' https://www.google.com/recaptcha/; font-src 'self'; "
+                               "connect-src 'self' https://www.google.com/recaptcha/; font-src 'self'; img-src 'self'; "
                                "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -187,6 +187,11 @@ PAGE_HEADERS = {
 def page(settings: Settings = Depends(get_settings)) -> HTMLResponse:
     html = PAGE.read_text().replace("{{DEMO_RECAPTCHA_SITE_KEY}}", escape(settings.demo_recaptcha_site_key, quote=True))
     return HTMLResponse(html, headers=PAGE_HEADERS)
+
+
+@app.get("/favicon.png", include_in_schema=False)
+def favicon() -> FileResponse:
+    return FileResponse(PAGE.with_name("favicon.png"), media_type="image/png")
 
 
 FONT = Path(__file__).parent / "static" / "fonts" / "inter-latin.woff2"

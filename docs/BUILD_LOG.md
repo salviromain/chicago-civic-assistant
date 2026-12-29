@@ -4,6 +4,39 @@ One entry per commit, newest first. Each entry says what changed, why, how to ch
 
 ---
 
+## Refine the Chicago demo's visual design
+
+**Goal**
+
+Bring Chicago's flag colors into the existing single-column demo and make the question, answer, and citations easier to scan.
+
+### What changed
+
+| File | Change |
+| --- | --- |
+| `app/static/index.html` | Added thin sky-blue stripes, strengthened the heading and question box, styled citation badges, and grouped saved examples into a compact row. |
+| `app/main.py`, `app/static/favicon.png` | Serve the Chicago flag as the browser-tab icon and allow same-origin images in the page's security policy. |
+| `tests/test_api.py` | Check the icon's HTML link, security policy, and PNG response. |
+| `README.md`, `docs/screenshot.png` | Show the deployed page with a saved answer and its citations. |
+
+### Step by step
+
+1. The page uses a pale sky background, navy text, two sky-blue stripes, and a red star in the header. Both light and dark themes use the same layout.
+2. A matching blue treatment connects each numbered citation in the answer to its source below.
+3. The three saved examples sit below the question box. Data and privacy information is available in an expandable footer.
+
+### Check it yourself
+
+Open the [live demo](https://civic-api-408605137306.us-east5.run.app/), check the tab icon, and select the heat violations and heating season example. Click a numbered citation to jump to its source, or use a narrower browser window to see the mobile layout.
+
+Run `.venv/bin/python -m pytest -q` to check the API and page.
+
+### Concepts
+
+A **favicon** is the small image a browser displays beside the page title in its tab. The app serves its favicon directly from the same domain.
+
+---
+
 ## Protect the paid public demo
 
 **Goal**
