@@ -2,6 +2,8 @@
 
 Ask questions about Chicago in plain English and get answers that **cite their sources**. The service answers from the city's open data (311 service requests, building violations, building permits) with **Text-to-SQL**, from city documents (the Municipal Code's heat and landlord-tenant chapters, the proposed 2027 budget) with **retrieval (RAG)**, or both in one answer. When the data can't answer, it says so.
 
+**[Try the live demo](https://civic-api-408605137306.us-east5.run.app/)**. Open a saved example for an immediate answer with citations, or ask your own question. No sign-in or API key is required.
+
 ![Asking a question that needs both a data table and the Municipal Code](docs/demo.gif)
 
 > "How many rat complaints were made in ward 1 in 2026, and what must a landlord do about rodents?"
@@ -84,8 +86,8 @@ What makes the answers trustworthy:
 
 ## Try it
 
-- **Web page:** https://civic-api-408605137306.us-east5.run.app (needs an API key: ask the owner). The demo runs on Gemini's free tier, so answers can take 15–30 s when it's busy.
-- **API:** `POST /query` with `{"question": "..."}` and an `X-API-Key` header; reference at [`/docs`](https://civic-api-408605137306.us-east5.run.app/docs).
+- The [public demo](https://civic-api-408605137306.us-east5.run.app/) has three saved examples spanning city data, city code, and a question that uses both. Live questions use Gemini's free tier and can take 15–30 seconds when busy. The live demo allows five questions per network and 100 across all visitors per day, with a reset at midnight Pacific.
+- For programmatic access, send `{"question": "..."}` to `POST /query` with an `X-API-Key` header. See the [API reference](https://civic-api-408605137306.us-east5.run.app/docs).
 
 The response has the `answer` (with `[1]`, `[2]` markers), the `route` (sql, docs or both), the `citations` (the SQL that ran, or the code section / budget page with a link and, in `passages`, the passage behind each claim citing it, each with the `highlights` that match the claim; `snippet` joins them), `refused`, `latency_ms`, token `usage` and `cost_usd`. Errors: `401` bad key, `422` bad input, `429` too many questions (per client: 5 a minute, 50 a day; `Retry-After` says when to try again), `502` the language model failed, `503` database down or daily quota used up, `504` no answer within 30 s. Each response has an `X-Request-ID` header that matches its line in the server log.
 
@@ -114,7 +116,7 @@ With Docker, as deployed: `docker compose up --build api`. Tests: `pytest -q` (1
 | Database | Neon free plan, `aws-us-east-2` (Ohio), copied from the local one by `scripts/setup_neon.py`; the API connects as the read-only `civic_reader` |
 | Secrets | Google Secret Manager (Gemini key, the service's API key, the read-only database URL), read at startup, never in the image |
 | Gemini | The public demo uses a free-tier key from a project with billing off, so visitors can't create costs; development and CI use a paid key |
-| Limits and logs | Per client 5 questions a minute and 50 a day, 100 a day in total; one JSON log line per question (status, latency, tokens, cost) |
+| Limits and logs | The public demo's daily quota is stored in PostgreSQL and survives restarts. The keyed API allows 5 questions per minute and 50 per day per client, with a service-wide cap of 100 per day. Each live question produces a JSON log with status, latency, tokens and cost. |
 | CI | GitHub Actions: 199 tests on every push; on pull requests, a live 10-question eval against Neon that fails below 80% (~$0.04 a run) |
 
 ## Evaluation
@@ -156,7 +158,7 @@ Checked by testing, not assumed (details: the "Security pass" entries in [docs/B
 | --- | --- |
 | LLM-written SQL | Parsed with sqlglot: one `SELECT`, three tables, **allow-listed functions** (32 hostile queries refused; 262 known-good ones pass), row limit |
 | Database | Role `civic_reader`: SELECT on four tables only, read-only by default, no temp tables, 20 connections, 15 s timeout; plus a READ ONLY transaction per query |
-| API | 256-bit API key compared in constant time; key guessing limited; per-client and service-wide rate limits that a forged `X-Forwarded-For` can't dodge; 16 KB body limit; HSTS, nosniff, no framing, no caching on every response |
+| API | `POST /query` checks a 256-bit API key in constant time and limits failed attempts. The public demo checks its shared daily quota before running the answer pipeline. Both apply a 16 KB request body limit, HSTS, nosniff and frame protection. |
 | Page | Server text inserted as text only (no `innerHTML`); strict Content Security Policy; only `http(s)` links |
 | Secrets | In Secret Manager; never in git (history scanned), the image or logs; logs hold a salted client hash, not IPs or questions |
 | Cloud | Each service account holds only the permissions it needs; Gemini keys restricted to the Gemini API; the demo key has no billing |

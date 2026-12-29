@@ -4,6 +4,33 @@ One entry per commit, newest first. Each entry says what changed, why, how to ch
 
 ---
 
+## Document the public demo
+
+**Goal**
+
+Give visitors a direct link to try the deployed assistant without credentials.
+
+### What changed
+
+| File | Change |
+| --- | --- |
+| `README.md` | Added the demo link near the top and documented saved examples, live response times, daily limits and authentication for `POST /query`. |
+
+### Step by step
+
+1. The page serves three saved answers with citations. Visitors can open them immediately.
+2. Live questions go through a **daily quota**, a count of how many requests the demo can accept each day. PostgreSQL stores the count across restarts.
+
+### Check it yourself
+
+Open the [public demo](https://civic-api-408605137306.us-east5.run.app/), select a saved example and submit a live question.
+
+### Concepts
+
+A **saved example** is a previous answer displayed with its sources. It can load without a new model call.
+
+---
+
 ## The answer flow as a LangGraph graph
 
 **Goal:** run the steps in `app/answer.py` (router, the two sources, the answer, the citation check) as a **LangGraph** graph instead of plain function calls and a thread pool, without changing a single answer. LangGraph is a library for apps built as steps with branches, parallel work and loops; it's widely used for LLM apps, and the flow here has the first two.
