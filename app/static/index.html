@@ -16,7 +16,7 @@
   }
   :root {
     --bg: #f5fafd; --card: #ffffff; --border: #d9e6ee; --border-strong: #abc9da;
-    --text: #0f172a; --text-2: #334155; --muted: #475569; --subtle: #e6f6fc;
+    --text: #0f172a; --text-2: #334155; --muted: #475569; --placeholder: #62758a; --subtle: #e6f6fc;
     --accent: #075775; --accent-hover: #06415b; --accent-text: #ffffff;
     --sky: #41b6e6; --focus: #0878a5; --star: #e4002b;
     --ring: #41b6e634; --mark: #caeffb; --shadow: 0 2px 6px #16334908, 0 14px 36px #1633490a;
@@ -27,7 +27,7 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0c1420; --card: #121e2d; --border: #2b3d50; --border-strong: #486a80;
-      --text: #f2f7fb; --text-2: #d5e3ef; --muted: #b2c2d2; --subtle: #1a3345;
+      --text: #f2f7fb; --text-2: #d5e3ef; --muted: #b2c2d2; --placeholder: #8196a9; --subtle: #1a3345;
       --accent: #a6e3f6; --accent-hover: #d4f3ff; --accent-text: #0c2231;
       --focus: #74ccef; --star: #ff4e69;
       --ring: #41b6e635; --mark: #27536a; --shadow: 0 8px 32px #0003;
@@ -61,7 +61,7 @@
 
   main { max-width: 756px; margin: 0 auto; padding: clamp(28px, 6vw, 62px) 20px 48px; }
   h1 { font-size: clamp(32px, 6vw, 46px); line-height: 1.08; font-weight: 700; letter-spacing: -.052em; margin: 0 0 11px; }
-  .lede { color: var(--muted); font-size: 15px; margin: 0 0 24px; max-width: 58ch; }
+  .lede { color: var(--muted); font-size: 15px; margin: 0 0 13px; max-width: 63ch; }
 
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 15px;
           padding: clamp(15px, 4vw, 24px); box-shadow: var(--shadow); }
@@ -72,7 +72,7 @@
   textarea { display: block; width: 100%; min-height: 86px; resize: vertical; font: inherit; font-size: 16px;
              line-height: 1.5; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong);
              border-radius: 9px; padding: 11px 13px; transition: border-color .15s, box-shadow .15s; }
-  textarea::placeholder { color: var(--muted); }
+  textarea::placeholder { color: var(--placeholder); opacity: 1; }
   textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
   .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
   button { font: inherit; cursor: pointer; }
@@ -85,16 +85,18 @@
                   background: var(--card); color: var(--text); font-size: 14px; font-weight: 500; }
   button.cancel:hover { background: var(--subtle); }
   .hint { color: var(--muted); font-size: 13px; }
+  #tab-hint { display: none; }
+  #q:placeholder-shown ~ .row #tab-hint { display: inline; }
   kbd { font: 500 11px/1 var(--mono); color: var(--text-2); border: 1px solid var(--border);
         border-bottom-width: 2px; border-radius: 4px; padding: 2px 5px; background: var(--card); }
 
   /* Examples */
-  .examples { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 17px; padding-top: 14px;
-              border-top: 1px solid var(--border); }
+  .examples { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 19px; }
   #bot-check:not(:empty) { margin-top: 16px; }
   .examples .eyebrow { flex-basis: 100%; color: var(--muted); font-size: 12px; }
   .examples button { min-height: 35px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border);
                      background: var(--card); color: var(--accent); font-size: 12px; font-weight: 550; text-align: left;
+                     max-width: 100%;
                      transition: background .15s, border-color .15s; }
   .examples button:hover, .examples button[aria-pressed="true"] { background: var(--subtle); border-color: var(--border-strong); }
 
@@ -192,24 +194,25 @@
 </header>
 <main>
   <h1>Ask about Chicago</h1>
-  <p class="lede">Get answers with citations from Chicago’s city records, Municipal Code, and proposed 2027 budget.</p>
+  <p class="lede">Ask about rat or pothole complaints, building permits, renters’ rights, or how Chicago proposes to spend its budget.
+    City service and building records cover January 2025 through mid-November 2026. Answers link to their sources.</p>
+  <div class="examples" role="group" aria-labelledby="examples-label">
+    <p class="eyebrow" id="examples-label">Try a saved example</p>
+    <button type="button" data-example="rats-2025" aria-pressed="false">How many rat complaints did Chicago record in 2025?</button>
+    <button type="button" data-example="q038" aria-pressed="false">How much notice must my landlord give before entering my apartment?</button>
+    <button type="button" data-example="q063" aria-pressed="false">What is the proposed 2027 budget for the Chicago Fire Department?</button>
+  </div>
 
   <form class="card" id="form">
     <label for="q">Your question</label>
     <textarea id="q" maxlength="1000" required aria-describedby="enter-hint"
-      placeholder="How many pothole complaints were made in ward 25 in 2026?"></textarea>
+      placeholder="How many pothole complaints did Chicago receive in October 2026?"></textarea>
     <div id="bot-check" data-site-key="{{DEMO_RECAPTCHA_SITE_KEY}}"></div>
     <div class="row">
       <button class="ask" id="ask" type="submit">Ask</button>
       <button class="cancel" id="cancel" type="button" hidden>Cancel</button>
       <span class="hint" id="status" role="status" aria-live="polite"></span>
-      <span class="hint" id="enter-hint"><kbd>Enter</kbd> to ask · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>
-    </div>
-    <div class="examples">
-      <p class="eyebrow">Try a saved example</p>
-      <button type="button" data-example="q021" aria-pressed="false">Heat violations by address</button>
-      <button type="button" data-example="q038" aria-pressed="false">Landlord notice to enter</button>
-      <button type="button" data-example="q070" aria-pressed="false">Heat violations and heating season</button>
+      <span class="hint" id="enter-hint"><span id="tab-hint"><kbd>Tab</kbd> to use the suggestion · </span><kbd>Enter</kbd> to ask</span>
     </div>
   </form>
 
@@ -222,7 +225,7 @@
     <p>Live questions use Google Gemini and reCAPTCHA. Leave out personal information.
       <a href="https://policies.google.com/privacy">Google Privacy Policy</a> ·
       <a href="https://policies.google.com/terms">Terms of Service</a></p>
-    <p>Sources include the <a href="https://data.cityofchicago.org">Chicago Data Portal</a> (Jan 2025 to Nov 2026),
+    <p>Sources include the <a href="https://data.cityofchicago.org">Chicago Data Portal</a>,
       the Municipal Code of Chicago, and the City’s 2027 Budget Recommendations.</p>
   </details>
 </footer>
@@ -259,7 +262,7 @@
       ask.disabled = true;
       try {
         if (!examples) {
-          const response = await fetch("/demo/examples.json");
+          const response = await fetch("/demo/examples.json", { cache: "no-cache" });
           if (!response.ok) throw new Error("Examples unavailable");
           examples = await response.json();
         }
@@ -274,9 +277,13 @@
       }
     }));
 
-  // Enter asks; Shift+Enter is a new line (not while an input method is composing)
   q.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+    if (ev.isComposing || ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    // Tab accepts the suggestion only when the field is empty. The next Tab moves focus normally.
+    if (ev.key === "Tab" && !ev.repeat && !q.value && q.placeholder && !ask.disabled) {
+      ev.preventDefault();
+      q.value = q.placeholder;
+    } else if (ev.key === "Enter") {
       ev.preventDefault();
       if (!ask.disabled) form.requestSubmit();
     }

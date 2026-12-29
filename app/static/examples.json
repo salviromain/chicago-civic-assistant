@@ -41,5 +41,46 @@
         "url": "https://codelibrary.amlegal.com/codes/chicago/latest/chicago_il"
       }
     ]
+  },
+  "rats-2025": {
+    "question": "How many rat complaints did Chicago record in 2025?",
+    "answer": "Chicago recorded 43,083 non-duplicate 311 rat complaints in 2025 [1].",
+    "route": "sql",
+    "citations": [
+      {
+        "source": "Chicago Data Portal: 311 Service Requests",
+        "url": "https://data.cityofchicago.org/d/v6vf-nfxy",
+        "snippet": "SELECT COUNT(*) FROM service_requests_311\nWHERE sr_short_code = 'SGA' AND NOT duplicate\n  AND created_date >= '2025-01-01' AND created_date < '2026-01-01'"
+      }
+    ]
+  },
+  "q063": {
+    "question": "What is the proposed 2027 budget for the Chicago Fire Department?",
+    "answer": "The proposed 2027 budget for the Chicago Fire Department is $914,383,396 [1].",
+    "route": "docs",
+    "citations": [
+      {
+        "source": "2027 Budget Overview (proposed), page 120",
+        "snippet": "…FUNDING COMPARISON BY DEPARTMENT\nDepartment | 2026 | 2027\nOffice of Public Safety Administration | 138,658,676 | 134,809,636\nChicago Police Board | 498,200 | 496,322\nChicago Police Department | 2,121,127,600 | 2,243,691,824\nOffice of Emergency Management and Communications | 101,398,120 | 105,385,714\nChicago Fire Department | 907,646,972 | 914,383,396…",
+        "url": "https://www.chicago.gov/city/en/depts/obm/provdrs/budget.html",
+        "highlights": [
+          "Department",
+          "2027",
+          "Fire",
+          "914,383,396"
+        ],
+        "passages": [
+          {
+            "text": "…FUNDING COMPARISON BY DEPARTMENT\nDepartment | 2026 | 2027\nOffice of Public Safety Administration | 138,658,676 | 134,809,636\nChicago Police Board | 498,200 | 496,322\nChicago Police Department | 2,121,127,600 | 2,243,691,824\nOffice of Emergency Management and Communications | 101,398,120 | 105,385,714\nChicago Fire Department | 907,646,972 | 914,383,396…",
+            "highlights": [
+              "Department",
+              "2027",
+              "Fire",
+              "914,383,396"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

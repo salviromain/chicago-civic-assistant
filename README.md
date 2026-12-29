@@ -4,7 +4,7 @@ Ask questions about Chicago in plain English and get answers that **cite their s
 
 **[Try the live demo](https://civic-api-408605137306.us-east5.run.app/)**. Open a saved example for an immediate answer with citations, or ask your own question. No sign-in or API key is required.
 
-![The live Chicago assistant showing a saved answer with citations to building violations and the Municipal Code](docs/screenshot.png)
+![The live Chicago assistant showing the saved rat complaint example and its 311 data source](docs/screenshot.png)
 
 ## The problem
 
@@ -83,7 +83,7 @@ What makes the answers trustworthy:
 
 ## Try it
 
-- The [public demo](https://civic-api-408605137306.us-east5.run.app/) has three saved examples spanning city data, city code, and a question that uses both. For live questions, complete the reCAPTCHA checkbox. Live answers use Gemini's paid tier. The demo allows 10 live questions per network and 100 across all visitors per day, with a reset at midnight Pacific.
+- The [public demo](https://civic-api-408605137306.us-east5.run.app/) has three saved questions about rat complaints, landlord access, and the proposed Fire Department budget. Press Tab in the empty question box to insert the suggested question, or write your own. For live questions, complete the reCAPTCHA checkbox. Live answers use Gemini's paid tier. The demo allows 10 live questions per network and 100 across all visitors per day, with a reset at midnight Pacific.
 - For programmatic access, send `{"question": "..."}` to `POST /query` with an `X-API-Key` header. See the [API reference](https://civic-api-408605137306.us-east5.run.app/docs).
 
 The response has the `answer` (with `[1]`, `[2]` markers), the `route` (sql, docs or both), the `citations` (the SQL that ran, or the code section / budget page with a link and, in `passages`, the passage behind each claim citing it, each with the `highlights` that match the claim; `snippet` joins them), `refused`, `latency_ms`, token `usage` and `cost_usd`. Errors: `401` bad key, `422` bad input, `429` too many questions (per client: 5 a minute, 50 a day; `Retry-After` says when to try again), `502` the language model failed, `503` database down or daily quota used up, `504` no answer within 30 s. Each response has an `X-Request-ID` header that matches its line in the server log.

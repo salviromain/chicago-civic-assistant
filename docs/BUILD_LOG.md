@@ -4,6 +4,36 @@ One entry per commit, newest first. Each entry says what changed, why, how to ch
 
 ---
 
+## Clarify what visitors can ask
+
+**Goal**
+
+Show what data the demo covers and give visitors a few real questions to try as soon as they open the page.
+
+### What changed
+
+| File | Change |
+| --- | --- |
+| `app/static/index.html` | The introduction now gives the date range for city service and building records. Three example questions appear immediately below it. The question box has a lighter suggestion that Tab can insert. |
+| `app/static/examples.json` | Added saved answers about 2025 rat complaints and the Fire Department’s proposed 2027 budget, checked against local PostgreSQL as the read-only role. |
+| `README.md`, `docs/screenshot.png` | Published the updated demo instructions and a screenshot of the rat complaint example. |
+
+### Step by step
+
+1. Choose an example to open a saved answer and inspect its sources.
+2. Focus the empty question box and press Tab to insert the **placeholder**, the suggestion displayed before you type. Edit it or press Tab again to move focus.
+3. Complete the bot check to submit a live question.
+
+### Check it yourself
+
+Open the [live demo](https://civic-api-408605137306.us-east5.run.app/) and check the date range, all three examples, and the Tab shortcut.
+
+### Concepts
+
+**Keyboard focus** determines which control receives keystrokes. After Tab inserts the suggested question, focus stays in the box so the visitor can edit the text.
+
+---
+
 ## Refine the Chicago demo's visual design
 
 **Goal**
