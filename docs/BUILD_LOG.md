@@ -4,6 +4,38 @@ One entry per commit, newest first. Each entry says what changed, why, how to ch
 
 ---
 
+## Refresh demo notes and declare the ingestion database dependency
+
+**Goal:** keep the project briefing aligned with the public demo and make the database utilities installable from the development requirements.
+
+### What changed
+
+| File | Change |
+| --- | --- |
+| `CLAUDE.md` | Replaces outdated free-tier and browser API-key notes with the current paid demo credential, reCAPTCHA, saved examples, persistent daily quotas, and separate database roles. |
+| `requirements-dev.txt` | Pins SQLAlchemy 2.1.9, the installed version used by the table loader, database check and size script. |
+
+### Step by step
+
+1. Compared the briefing with `scripts/deploy.sh`, the public-demo endpoints and quota code.
+2. Declared SQLAlchemy in the development dependencies because the loader and database utilities import it; the API uses psycopg directly.
+3. Checked the changes with the test suite and a SQLAlchemy/psycopg import check.
+
+### Check it yourself
+
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+.venv/bin/python -c "import sqlalchemy, psycopg; print(sqlalchemy.__version__)"
+```
+
+### Concepts
+
+- **Direct dependency:** a package this project's code imports itself. It must be listed explicitly so a fresh installation has it, even if an older virtual environment already does.
+- **Persistent quota:** request counts stored in PostgreSQL survive service restarts; counts held only in a process's memory do not.
+
+---
+
 ## Clarify what visitors can ask
 
 **Goal**
